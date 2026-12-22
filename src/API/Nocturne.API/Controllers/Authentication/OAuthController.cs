@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Nocturne.API.Extensions;
 using Nocturne.API.Helpers;
+using Nocturne.API.Mcp;
 using Nocturne.API.Models.OAuth;
 using Nocturne.API.Multitenancy;
 using Nocturne.API.Services.Auth;
@@ -103,6 +104,7 @@ public class OAuthController : ControllerBase
     /// <param name="state">Optional state value passed back to the redirect URI.</param>
     /// <param name="code_challenge">PKCE code challenge (required).</param>
     /// <param name="code_challenge_method">Must be <c>S256</c>.</param>
+    /// <param name="resource">Optional RFC 8707 resource indicator; the site or its MCP endpoint.</param>
     /// <returns>Redirect to the consent page, or directly issues an authorization code if a valid grant already covers all requested scopes.</returns>
     [HttpGet("authorize")]
     [AllowAnonymous]
@@ -115,7 +117,8 @@ public class OAuthController : ControllerBase
         [FromQuery] string scope,
         [FromQuery] string? state = null,
         [FromQuery] string? code_challenge = null,
-        [FromQuery] string? code_challenge_method = null
+        [FromQuery] string? code_challenge_method = null,
+        [FromQuery] string? resource = null
     )
     {
         // Validate response_type
@@ -136,6 +139,11 @@ public class OAuthController : ControllerBase
                 Error = "invalid_request",
                 ErrorDescription = "PKCE is required. Provide code_challenge with code_challenge_method=S256.",
             });
+        }
+
+        if (!McpResource.IsAcceptedIndicator(resource, HttpContext))
+        {
+            return BadRequest(InvalidTarget());
         }
 
         // Validate scopes
@@ -352,6 +360,11 @@ public class OAuthController : ControllerBase
             request.GrantType,
             request.ClientId
         );
+
+        if (!McpResource.IsAcceptedIndicator(request.Resource, HttpContext))
+        {
+            return BadRequest(InvalidTarget());
+        }
 
         OAuthTokenResult result;
 
@@ -747,6 +760,12 @@ public class OAuthController : ControllerBase
     /// the client (<see cref="IOAuthClientService.ValidateRedirectUriAsync"/>), otherwise this
     /// redirects wherever the request asked.
     /// </summary>
+    private static OAuthError InvalidTarget() => new()
+    {
+        Error = "invalid_target",
+        ErrorDescription = "The resource is not one this server issues tokens for.",
+    };
+
     private ActionResult RedirectWithError(
         string redirectUri,
         string error,

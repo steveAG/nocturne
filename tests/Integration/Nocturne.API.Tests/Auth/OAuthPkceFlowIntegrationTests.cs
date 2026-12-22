@@ -455,4 +455,52 @@ public class OAuthPkceFlowIntegrationTests : ApiIntegrationTestBase
     }
 
     #endregion
+
+    #region Resource indicator (RFC 8707)
+
+    [Theory]
+    [InlineData("https://elsewhere.example/mcp", HttpStatusCode.BadRequest)]
+    [InlineData("", HttpStatusCode.Redirect)]
+    public async Task Authorize_ResourceIndicator_IsRefusedUnlessItNamesThisSite(
+        string resource,
+        HttpStatusCode expected)
+    {
+        using var authClient = AuthTestHelpers.CreateAuthenticatedSubjectClient(Fixture, _accessToken);
+        var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(authClient);
+        var (_, codeChallenge) = AuthTestHelpers.GeneratePkceChallenge();
+        using var noRedirectClient = Fixture.CreateHttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+
+        var query = $"?client_id={clientId}&redirect_uri={Uri.EscapeDataString("http://localhost:9999/callback")}" +
+                    $"&response_type=code&scope={Uri.EscapeDataString("glucose.read")}" +
+                    $"&code_challenge={codeChallenge}&code_challenge_method=S256" +
+                    (resource.Length > 0 ? $"&resource={Uri.EscapeDataString(resource)}" : "");
+
+        var response = await noRedirectClient.GetAsync($"/api/oauth/authorize{query}");
+
+        response.StatusCode.Should().Be(expected);
+        if (expected == HttpStatusCode.BadRequest)
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            body.GetProperty("error").GetString().Should().Be("invalid_target");
+        }
+    }
+
+    [Fact]
+    public async Task Token_ResourceIndicator_NamingAnotherResourceIsRefused()
+    {
+        using var client = Fixture.CreateHttpClient(new HttpClientHandler());
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["resource"] = "https://elsewhere.example/mcp",
+        });
+
+        var response = await client.PostAsync("/api/oauth/token", form);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("error").GetString().Should().Be("invalid_target");
+    }
+
+    #endregion
 }

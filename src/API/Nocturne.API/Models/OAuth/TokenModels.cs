@@ -79,6 +79,12 @@ public class OAuthTokenRequest
     /// </summary>
     [FromForm(Name = "scope")]
     public string? Scope { get; set; }
+
+    /// <summary>
+    /// RFC 8707 resource indicator; the site or its MCP endpoint.
+    /// </summary>
+    [FromForm(Name = "resource")]
+    public string? Resource { get; set; }
 }
 
 /// <summary>
