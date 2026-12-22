@@ -359,6 +359,87 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Be("invalid_target");
     }
 
+    private async Task<HttpResponseMessage> RefreshAsync(HttpClient client, string clientId, string refreshToken) =>
+        await client.PostAsync("/api/oauth/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken,
+            ["client_id"] = clientId,
+        }));
+
+    /// <summary>Authorizes and exchanges a code, returning the token response without requiring success.</summary>
+    private static async Task<HttpResponseMessage> AuthorizeAndExchangeAsync(
+        HttpClient signedIn, string clientId, string scope, string? resource)
+    {
+        var (code, verifier) = await AuthTestHelpers.AuthorizeAsync(signedIn, clientId, scope: scope, resource: resource);
+        return await signedIn.PostAsync("/api/oauth/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code,
+            ["code_verifier"] = verifier,
+            ["redirect_uri"] = "http://localhost:9999/callback",
+            ["client_id"] = clientId,
+        }));
+    }
+
+    [Fact]
+    public async Task A_later_consent_without_a_resource_does_not_rebind_the_grant_an_assistant_refreshes_through()
+    {
+        const string scope = "glucose.readwrite glucose.read";
+        using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
+        var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(signedIn, scope: scope);
+        var assistant = await AuthTestHelpers.ExecutePkceFlowAsync(signedIn, clientId, scope: scope, resource: _resourceA);
+
+        var rebind = await AuthorizeAndExchangeAsync(signedIn, clientId, scope, resource: null);
+
+        rebind.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await rebind.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Be("invalid_grant");
+
+        var refreshed = await RefreshAsync(signedIn, clientId, assistant.RefreshToken!);
+        refreshed.EnsureSuccessStatusCode();
+        var body = await refreshed.Content.ReadFromJsonAsync<JsonElement>();
+        Audience(body.GetProperty("access_token").GetString()!).Should().Be(_resourceA);
+        body.GetProperty("scope").GetString()!.Split(' ').Should().BeEquivalentTo("glucose.read");
+    }
+
+    [Fact]
+    public async Task A_later_consent_for_the_mcp_resource_does_not_rebind_an_api_grant_and_leaves_its_write_scopes()
+    {
+        const string scope = "glucose.readwrite glucose.read";
+        using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
+        var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(signedIn, scope: scope);
+        var api = await AuthTestHelpers.ExecutePkceFlowAsync(signedIn, clientId, scope: scope, resource: null);
+
+        var rebind = await AuthorizeAndExchangeAsync(signedIn, clientId, scope, resource: _resourceA);
+
+        rebind.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await rebind.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Be("invalid_grant");
+
+        var refreshed = await RefreshAsync(signedIn, clientId, api.RefreshToken!);
+        refreshed.EnsureSuccessStatusCode();
+        var body = await refreshed.Content.ReadFromJsonAsync<JsonElement>();
+        Audience(body.GetProperty("access_token").GetString()!).Should().NotBe(_resourceA);
+        body.GetProperty("scope").GetString()!.Split(' ').Should().Contain("glucose.readwrite");
+    }
+
+    [Fact]
+    public async Task Revoking_an_mcp_access_token_by_token_ends_its_access_to_the_endpoint()
+    {
+        var token = await OAuthTokenAsync(_slugA, _sessionA, AllToolScopes, _resourceA);
+        using (var before = On(_slugA, token))
+            (await RpcAsync(before, "tools/list")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var anonymous = On(_slugA);
+        (await anonymous.PostAsync("/api/oauth/revoke", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["token"] = token,
+            ["token_type_hint"] = "access_token",
+        }))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var after = On(_slugA, token);
+        (await RpcAsync(after, "tools/list")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     private static async Task<HttpResponseMessage> ConsentAsync(HttpClient signedIn, string clientId, string scope, string resource)
     {
         using var noRedirect = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = signedIn.BaseAddress };

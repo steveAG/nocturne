@@ -233,11 +233,16 @@ public class OAuthController : ControllerBase
 
         // Check if an active grant exists with sufficient scopes
         var existingGrant = await _grantService.GetActiveGrantAsync(client.Id, subjectId);
-        // A grant bound to another resource is not silently reused: its scopes were consented to
-        // for that resource.
+        // A grant keeps the resource it was created for, so a consent for another one cannot join it.
+        // Refused here rather than after the user approves; the exchange enforces it under the lock.
         if (existingGrant != null && existingGrant.Resource != audience)
         {
-            existingGrant = null;
+            return RedirectWithError(
+                redirect_uri,
+                "access_denied",
+                "This client already holds a grant for another resource. Revoke it before authorizing again.",
+                state
+            );
         }
 
         if (existingGrant != null)
@@ -679,7 +684,7 @@ public class OAuthController : ControllerBase
         [FromForm] string? token_type_hint = null
     )
     {
-        await _tokenService.RevokeTokenAsync(token, token_type_hint);
+        await _tokenService.RevokeTokenAsync(token, token_type_hint, McpResource.Identifier(HttpContext));
         return Ok();
     }
 

@@ -113,5 +113,9 @@ The server uses the Streamable HTTP transport and keeps no session. It follows t
   a `WWW-Authenticate` header that names the resource.
 - The authorization response carries the `iss` parameter
   ([RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207)), and the server metadata sets
-  `authorization_response_iss_parameter_supported`. The `issuer` in the metadata is the address of
-  the site.
+  `authorization_response_iss_parameter_supported`. The `issuer` in the OAuth authorization server
+  metadata is the address of the site.
+- A client holds one grant per account, and the grant keeps the resource it was created for. A client
+  that already holds a grant for the API cannot be authorized for `/mcp`, nor the reverse, until
+  the first grant is revoked. A connector added through Claude registers its own client, so this does
+  not arise there.

@@ -41,9 +41,13 @@ public interface IOAuthTokenService
     /// blocklisted by its <c>jti</c> for the remainder of its lifetime. The type hint is advisory —
     /// both types are tried. Per RFC 7009, always succeeds, including when nothing matched.
     /// </summary>
+    /// <param name="additionalAudience">
+    /// A resource, besides the API, whose access tokens may be revoked here: this host's MCP endpoint.
+    /// </param>
     Task RevokeTokenAsync(
         string token,
         string? tokenTypeHint,
+        string? additionalAudience = null,
         CancellationToken ct = default
     );
 

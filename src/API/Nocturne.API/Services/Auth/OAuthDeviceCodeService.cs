@@ -253,14 +253,22 @@ public class OAuthDeviceCodeService : IOAuthDeviceCodeService
             consent = await unit.CommitJudgedByCommitAsync(
                 async token =>
                 {
-                    var staged = await _consent.StageAsync(
-                        unit,
-                        client.Id,
-                        subjectId,
-                        scopes,
-                        limitTo24Hours: limitTo24Hours,
-                        approvedByDeviceCode: true,
-                        ct: token);
+                    StagedGrantConsent? staged;
+                    try
+                    {
+                        staged = await _consent.StageAsync(
+                            unit,
+                            client.Id,
+                            subjectId,
+                            scopes,
+                            limitTo24Hours: limitTo24Hours,
+                            approvedByDeviceCode: true,
+                            ct: token);
+                    }
+                    catch (GrantResourceConflictException)
+                    {
+                        throw new RefusedCommitException<ApprovalRefusal>(ApprovalRefusal.GrantBoundToResource);
+                    }
                     if (staged is null)
                         throw new RefusedCommitException<ApprovalRefusal>(ApprovalRefusal.NotAMember);
 
@@ -276,9 +284,12 @@ public class OAuthDeviceCodeService : IOAuthDeviceCodeService
             _logger.LogWarning(
                 "Cannot approve device code {UserCode}: {Refusal}",
                 normalized,
-                refused.Refusal == ApprovalRefusal.NotAMember
-                    ? "the approver holds no membership of the tenant"
-                    : "it is no longer pending");
+                refused.Refusal switch
+                {
+                    ApprovalRefusal.NotAMember => "the approver holds no membership of the tenant",
+                    ApprovalRefusal.GrantBoundToResource => "the client's grant is bound to another resource",
+                    _ => "it is no longer pending",
+                });
             return false;
         }
 
@@ -355,6 +366,7 @@ public class OAuthDeviceCodeService : IOAuthDeviceCodeService
     {
         NoLongerPending,
         NotAMember,
+        GrantBoundToResource,
     }
 
     private bool IsExpired(DeviceCodeRecord code) => code.ExpiresAt <= _time.GetUtcNow().UtcDateTime;

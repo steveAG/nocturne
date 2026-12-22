@@ -214,13 +214,14 @@ public interface IOAuthGrantRepository
     /// <param name="limitTo24Hours">The latest consent sets whether tokens read only the last 24 hours.</param>
     /// <param name="approvedByDeviceCode">Whether a device-code approval is consenting. Once set it stays set.</param>
     /// <param name="resource">
-    /// The resource the consent is for. A grant bound to another one takes the consent's scopes and
-    /// resource in place of merging, so what a resource's tokens may read is never wider than what it
-    /// was consented to.
+    /// The resource the consent is for. It must be the one the grant was created for: a grant never
+    /// changes resource, so the refresh tokens it issued keep the audience and scope set they were
+    /// consented to.
     /// </param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The grant as merged; null when it was revoked or is not there, so nothing was written.</returns>
     /// <exception cref="InvalidOperationException">The repository is not over a unit of work, or the unit has no transaction open.</exception>
+    /// <exception cref="GrantResourceConflictException">The grant is bound to a resource other than <paramref name="resource"/>.</exception>
     Task<OAuthGrantRecord?> MergeConsentAsync(
         Guid grantId, IEnumerable<string> scopes, bool limitTo24Hours, bool approvedByDeviceCode, string? resource, CancellationToken ct);
 

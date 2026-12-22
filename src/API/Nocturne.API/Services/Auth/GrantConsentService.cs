@@ -8,7 +8,9 @@ namespace Nocturne.API.Services.Auth;
 /// <summary>
 /// The rule for a subject consenting to a client: the active grant the subject already holds for it
 /// takes the union of its scopes and the new ones, and a subject with none gets a new grant. A grant
-/// revoked while the consent reads it is not merged into: the consent creates a new one.
+/// revoked while the consent reads it is not merged into: the consent creates a new one. A grant keeps
+/// the resource it was created for, so a consent for another resource is refused with
+/// <see cref="GrantResourceConflictException"/> instead of rebinding the grant.
 /// </summary>
 /// <remarks>
 /// A writer on the caller's <see cref="DbUnitOfWork"/>, so a consent can commit with the write that

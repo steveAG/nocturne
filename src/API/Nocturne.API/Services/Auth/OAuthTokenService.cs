@@ -172,14 +172,25 @@ public class OAuthTokenService : IOAuthTokenService
             return InvalidAuthorizationCodeFailure();
         }
 
-        var grant = await _grantService.CreateOrUpdateGrantAsync(
-            authCode.ClientEntityId,
-            authCode.SubjectId,
-            authCode.Scopes,
-            limitTo24Hours: authCode.LimitTo24Hours,
-            resource: authCode.Resource,
-            ct: ct
-        );
+        OAuthGrantInfo? grant;
+        try
+        {
+            grant = await _grantService.CreateOrUpdateGrantAsync(
+                authCode.ClientEntityId,
+                authCode.SubjectId,
+                authCode.Scopes,
+                limitTo24Hours: authCode.LimitTo24Hours,
+                resource: authCode.Resource,
+                ct: ct
+            );
+        }
+        catch (GrantResourceConflictException)
+        {
+            _logger.LogWarning("Authorization code exchange failed: the client's grant is bound to another resource");
+            return OAuthTokenResult.Fail(
+                "invalid_grant",
+                "This client already holds a grant for another resource. Revoke it before authorizing again.");
+        }
 
         if (grant is null)
         {
@@ -321,7 +332,8 @@ public class OAuthTokenService : IOAuthTokenService
     /// <summary>
     /// The scopes a token minted from a grant carries. A grant bound to a resource yields the read
     /// scopes only, whatever the grant holds, so a token addressed to an assistant's provider can
-    /// never write.
+    /// never write. A grant never changes resource (<see cref="GrantResourceConflictException"/>), so a
+    /// refresh token always mints for the audience and scope set it was issued under.
     /// </summary>
     private static IReadOnlyList<string> TokenScopes(IReadOnlyList<string> grantScopes, string? resource) =>
         resource is null ? grantScopes : grantScopes.Where(Scope.IsReadScope).ToList();
@@ -441,6 +453,7 @@ public class OAuthTokenService : IOAuthTokenService
     public async Task RevokeTokenAsync(
         string token,
         string? tokenTypeHint,
+        string? additionalAudience = null,
         CancellationToken ct = default
     )
     {
@@ -451,7 +464,7 @@ public class OAuthTokenService : IOAuthTokenService
             return;
         }
 
-        if (await RevokeAsAccessTokenAsync(token, ct))
+        if (await RevokeAsAccessTokenAsync(token, additionalAudience, ct))
         {
             return;
         }
@@ -490,14 +503,16 @@ public class OAuthTokenService : IOAuthTokenService
     /// Returns whether it was. The blocklist entry lives only as long as the token would have,
     /// which is all a stateless token needs.
     /// </summary>
-    private async Task<bool> RevokeAsAccessTokenAsync(string token, CancellationToken ct)
+    private async Task<bool> RevokeAsAccessTokenAsync(string token, string? additionalAudience, CancellationToken ct)
     {
         if (!TokenFormat.IsJwt(token))
         {
             return false;
         }
 
-        var validation = _jwtService.ValidateAccessToken(token);
+        var validation = additionalAudience is null
+            ? _jwtService.ValidateAccessToken(token)
+            : _jwtService.ValidateAccessToken(token, additionalAudience);
         if (!validation.IsValid || validation.Claims is null)
         {
             return false;

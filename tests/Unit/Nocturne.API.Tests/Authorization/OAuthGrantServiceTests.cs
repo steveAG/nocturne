@@ -236,7 +236,7 @@ public class OAuthGrantServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task AConsentForAnotherResourceReplacesTheGrantsScopesInsteadOfWideningThem()
+    public async Task AConsentForAResourceIsRefusedWhenTheGrantIsBoundToTheApi()
     {
         using var db = CreateDbContext();
         await SeedClientAsync(db);
@@ -244,11 +244,32 @@ public class OAuthGrantServiceTests : IDisposable
         var service = CreateService(db);
 
         await service.CreateOrUpdateGrantAsync(_testClientEntityId, _ownerSubjectId, [Scope.TreatmentsReadWrite]);
-        var rebound = await service.CreateOrUpdateGrantAsync(
+        var rebind = () => service.CreateOrUpdateGrantAsync(
             _testClientEntityId, _ownerSubjectId, [Scope.GlucoseRead], resource: McpResource);
 
-        rebound!.Scopes.Should().BeEquivalentTo([Scope.GlucoseRead]);
-        rebound.Resource.Should().Be(McpResource);
+        await rebind.Should().ThrowAsync<GrantResourceConflictException>();
+        var kept = (await service.GetActiveGrantAsync(_testClientEntityId, _ownerSubjectId))!;
+        kept.Resource.Should().BeNull();
+        kept.Scopes.Should().BeEquivalentTo([Scope.TreatmentsReadWrite]);
+    }
+
+    [Fact]
+    public async Task AConsentWithNoResourceIsRefusedWhenTheGrantIsBoundToAResource()
+    {
+        using var db = CreateDbContext();
+        await SeedClientAsync(db);
+        await SeedSubjectAsync(db, _ownerSubjectId, "Owner");
+        var service = CreateService(db);
+
+        await service.CreateOrUpdateGrantAsync(
+            _testClientEntityId, _ownerSubjectId, [Scope.GlucoseRead], resource: McpResource);
+        var rebind = () => service.CreateOrUpdateGrantAsync(
+            _testClientEntityId, _ownerSubjectId, [Scope.TreatmentsReadWrite]);
+
+        await rebind.Should().ThrowAsync<GrantResourceConflictException>();
+        var kept = (await service.GetActiveGrantAsync(_testClientEntityId, _ownerSubjectId))!;
+        kept.Resource.Should().Be(McpResource);
+        kept.Scopes.Should().BeEquivalentTo([Scope.GlucoseRead]);
     }
 
     // ---------------------------------------------------------------

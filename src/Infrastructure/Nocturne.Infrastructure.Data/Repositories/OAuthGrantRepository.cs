@@ -506,13 +506,16 @@ public class OAuthGrantRepository : IOAuthGrantRepository
         if (entity is null || entity.RevokedAt is not null)
             return null;
 
-        var bound = string.Equals(entity.Resource, resource, StringComparison.Ordinal);
+        // The resource is fixed when the grant is created. Rebinding it would move the refresh tokens the
+        // grant already issued onto another audience and scope set.
+        if (!string.Equals(entity.Resource, resource, StringComparison.Ordinal))
+            throw new GrantResourceConflictException(entity.Resource, resource);
+
         Apply(entity, new OAuthGrantEdit(
             null,
-            (bound ? entity.Scopes.Union(scopes) : scopes.Distinct()).OrderBy(s => s).ToList(),
+            entity.Scopes.Union(scopes).OrderBy(s => s).ToList(),
             limitTo24Hours,
             approvedByDeviceCode));
-        entity.Resource = resource;
         return ToRecord(entity);
     }
 

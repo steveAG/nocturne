@@ -21,8 +21,8 @@ public interface IOAuthGrantService
     /// </param>
     /// <param name="resource">
     /// The RFC 8707 resource the grant's tokens are addressed to; null for the API. A consent for a
-    /// resource other than the one the active grant holds replaces that grant's scopes instead of
-    /// widening them.
+    /// resource other than the one the active grant holds is refused with
+    /// <see cref="GrantResourceConflictException"/>: a grant keeps its resource.
     /// </param>
     /// <returns>The grant as written; null when the subject holds no membership of the tenant, so nothing was written.</returns>
     Task<OAuthGrantInfo?> CreateOrUpdateGrantAsync(
