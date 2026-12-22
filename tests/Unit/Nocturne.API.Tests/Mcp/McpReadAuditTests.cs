@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Nocturne.API.Mcp;
+using Nocturne.API.Reports;
 using Xunit;
 
 namespace Nocturne.API.Tests.Mcp;
@@ -22,17 +23,17 @@ public class McpReadAuditTests
         var values = new Dictionary<string, string>
         {
             ["small"] = "1",
-            ["big"] = new string('x', McpReadAudit.MaxArgumentsLength * 2),
-            ["medium"] = new string('y', McpReadAudit.MaxArgumentsLength / 2),
+            ["big"] = new string('x', ReportReadAudit.MaxArgumentsLength * 2),
+            ["medium"] = new string('y', ReportReadAudit.MaxArgumentsLength / 2),
         };
 
         var json = McpReadAudit.Fit(values);
 
-        json.Length.Should().BeLessThanOrEqualTo(McpReadAudit.MaxArgumentsLength);
+        json.Length.Should().BeLessThanOrEqualTo(ReportReadAudit.MaxArgumentsLength);
         var kept = JsonSerializer.Deserialize<Dictionary<string, string>>(json)!;
-        kept["big"].Should().Be(McpReadAudit.Filtered);
+        kept["big"].Should().Be(ReportReadAudit.Filtered);
         kept["small"].Should().Be("1");
-        kept["medium"].Should().HaveLength(McpReadAudit.MaxArgumentsLength / 2);
+        kept["medium"].Should().HaveLength(ReportReadAudit.MaxArgumentsLength / 2);
     }
 
     [Fact]
@@ -42,7 +43,7 @@ public class McpReadAuditTests
 
         var kept = JsonSerializer.Deserialize<Dictionary<string, string>>(McpReadAudit.Fit(values))!;
 
-        kept["a"].Should().Be(McpReadAudit.Filtered);
+        kept["a"].Should().Be(ReportReadAudit.Filtered);
         kept["b"].Should().HaveLength(3000);
     }
 }

@@ -18,12 +18,6 @@ namespace Nocturne.API.Mcp;
 /// </remarks>
 internal static class McpReadAudit
 {
-    /// <summary>The longest argument JSON a row keeps; the largest values give way to <see cref="Filtered"/> first.</summary>
-    internal const int MaxArgumentsLength = 8192;
-
-    /// <summary>What replaces an argument value that would not fit.</summary>
-    internal const string Filtered = "[filtered]";
-
     /// <summary>Runs <paramref name="next"/> and records the call.</summary>
     internal static async ValueTask<CallToolResult> RunAsync(
         RequestContext<CallToolRequestParams> context,
@@ -98,7 +92,7 @@ internal static class McpReadAudit
     }
 
     /// <summary>
-    /// The arguments the tool declares, as JSON of at most <see cref="MaxArgumentsLength"/> characters,
+    /// The arguments the tool declares, as JSON of at most <see cref="ReportReadAudit.MaxArgumentsLength"/> characters,
     /// or null when the call passed none. An argument the tool does not declare is left out.
     /// </summary>
     internal static string? DeclaredArguments(
@@ -128,17 +122,17 @@ internal static class McpReadAudit
     internal static string Fit(Dictionary<string, string> values)
     {
         var json = JsonSerializer.Serialize(values);
-        while (json.Length > MaxArgumentsLength)
+        while (json.Length > ReportReadAudit.MaxArgumentsLength)
         {
             var largest = values
-                .Where(v => v.Value != Filtered)
+                .Where(v => v.Value != ReportReadAudit.Filtered)
                 .OrderByDescending(v => v.Value.Length)
                 .Select(v => v.Key)
                 .FirstOrDefault();
             if (largest is null)
                 return "{}";
 
-            values[largest] = Filtered;
+            values[largest] = ReportReadAudit.Filtered;
             json = JsonSerializer.Serialize(values);
         }
 
