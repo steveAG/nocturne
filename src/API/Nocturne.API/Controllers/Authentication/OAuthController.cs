@@ -754,18 +754,18 @@ public class OAuthController : ControllerBase
         return Redirect(redirectUrl);
     }
 
-    /// <summary>
-    /// Redirects to the client's registered <paramref name="redirectUri"/> with an OAuth error.
-    /// Performs no validation of its own: callers must have already proven the URI is registered to
-    /// the client (<see cref="IOAuthClientService.ValidateRedirectUriAsync"/>), otherwise this
-    /// redirects wherever the request asked.
-    /// </summary>
     private static OAuthError InvalidTarget() => new()
     {
         Error = "invalid_target",
         ErrorDescription = "The resource is not one this server issues tokens for.",
     };
 
+    /// <summary>
+    /// Redirects to the client's registered <paramref name="redirectUri"/> with an OAuth error.
+    /// Performs no validation of its own: callers must have already proven the URI is registered to
+    /// the client (<see cref="IOAuthClientService.ValidateRedirectUriAsync"/>), otherwise this
+    /// redirects wherever the request asked.
+    /// </summary>
     private ActionResult RedirectWithError(
         string redirectUri,
         string error,
