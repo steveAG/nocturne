@@ -444,4 +444,77 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
         (await CallAsync(client, "get_device_status")).GetProperty("pump").ValueKind.Should().Be(JsonValueKind.Null);
         (await CallAsync(client, "get_treatments")).GetProperty("total").GetInt32().Should().BeGreaterThanOrEqualTo(0);
     }
+
+    private async Task SetReadAuditAsync(bool enabled)
+    {
+        using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
+        var response = await signedIn.PutAsJsonAsync("/api/v4/audit/config", new { readAuditEnabled = enabled, readAuditRetentionDays = 30 });
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<List<(string Endpoint, int Status, string? Arguments)>> McpAuditRowsAsync(int expected)
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            await using var conn = await OpenPostgresAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT endpoint, status_code, query_parameters::text FROM read_access_log WHERE endpoint LIKE 'CALL /mcp %' ORDER BY created_at;";
+            var rows = new List<(string, int, string?)>();
+            await using (var reader = await cmd.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                    rows.Add((reader.GetString(0), reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
+            }
+            if (rows.Count >= expected)
+                return rows;
+            await Task.Delay(200);
+        }
+
+        await using var last = await OpenPostgresAsync();
+        await using var count = last.CreateCommand();
+        count.CommandText = "SELECT endpoint, status_code, query_parameters::text FROM read_access_log WHERE endpoint LIKE 'CALL /mcp %' ORDER BY created_at;";
+        var found = new List<(string, int, string?)>();
+        await using var all = await count.ExecuteReaderAsync();
+        while (await all.ReadAsync())
+            found.Add((all.GetString(0), all.GetInt32(1), all.IsDBNull(2) ? null : all.GetString(2)));
+        return found;
+    }
+
+    [Fact]
+    public async Task A_tool_call_is_audited_only_when_the_tenant_audits_reads_and_leaves_no_row_for_a_refusal()
+    {
+        using var glucoseOnly = On(_slugA, _glucoseOnlyTokenA);
+        using var client = On(_slugA, _tokenA);
+
+        await SetReadAuditAsync(false);
+        await CallAsync(client, "get_current_glucose");
+
+        await SetReadAuditAsync(true);
+        try
+        {
+            var from = DateTimeOffset.UtcNow.AddHours(-2).ToString("o");
+            await CallAsync(client, "get_glucose_readings", new { from, limit = 3, secret = "do-not-record" });
+            (await ResultAsync(client, "tools/call", new
+            {
+                name = "get_glucose_readings",
+                arguments = new { from = DateTimeOffset.UtcNow.AddDays(-90) },
+            })).GetProperty("isError").GetBoolean().Should().BeTrue();
+            (await MessageAsync(await RpcAsync(glucoseOnly, "tools/call", new { name = "get_treatments", arguments = new { } })))
+                .TryGetProperty("error", out _).Should().BeTrue();
+
+            var rows = await McpAuditRowsAsync(expected: 2);
+
+            rows.Should().HaveCount(2, "the call while auditing was off and the refused call leave no row");
+            rows.Select(r => r.Endpoint).Should().OnlyContain(e => e == "CALL /mcp get_glucose_readings");
+            rows[0].Status.Should().Be(200);
+            rows[1].Status.Should().Be(500, "a call that answered with an error is recorded as a failure");
+            using var arguments = JsonDocument.Parse(rows[0].Arguments!);
+            arguments.RootElement.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("from", "limit");
+            rows[0].Arguments.Should().NotContain("do-not-record");
+        }
+        finally
+        {
+            await SetReadAuditAsync(false);
+        }
+    }
 }

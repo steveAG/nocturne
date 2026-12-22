@@ -7,7 +7,7 @@ namespace Nocturne.API.Mcp;
 
 /// <summary>
 /// Limits <c>tools/list</c> and <c>tools/call</c> to the tools the request's token covers, as
-/// <see cref="McpToolRegistry"/> says.
+/// <see cref="McpToolRegistry"/> says, and audits the calls it lets through (<see cref="McpReadAudit"/>).
 /// </summary>
 public static class McpScopeFilters
 {
@@ -34,7 +34,7 @@ public static class McpScopeFilters
                     McpErrorCode.InvalidParams);
             }
 
-            return await next(context, cancellationToken);
+            return await McpReadAudit.RunAsync(context, next, cancellationToken);
         });
 
         return filters;
