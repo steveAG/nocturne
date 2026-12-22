@@ -220,6 +220,39 @@ public class OAuthPkceFlowIntegrationTests : ApiIntegrationTestBase
         Log($"Token exchange succeeded, access_token prefix: {result.AccessToken[..Math.Min(10, result.AccessToken.Length)]}...");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AuthorizationResponse_NamesTheIssuer_WhetherApprovedOrDenied(bool approved)
+    {
+        using var authClient = AuthTestHelpers.CreateAuthenticatedSubjectClient(Fixture, _accessToken);
+        var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(authClient);
+        var (_, codeChallenge) = AuthTestHelpers.GeneratePkceChallenge();
+        using var noRedirectClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            BaseAddress = authClient.BaseAddress,
+        };
+        foreach (var header in authClient.DefaultRequestHeaders)
+            noRedirectClient.DefaultRequestHeaders.TryAddWithoutValidation(header.Key, header.Value);
+
+        var response = await noRedirectClient.PostAsync("/api/oauth/authorize", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = clientId,
+            ["redirect_uri"] = "http://localhost:9999/callback",
+            ["scope"] = "glucose.read",
+            ["code_challenge"] = codeChallenge,
+            ["approved"] = approved ? "true" : "false",
+        }));
+
+        var query = System.Web.HttpUtility.ParseQueryString(response.Headers.Location!.Query);
+        using var metadata = System.Text.Json.JsonDocument.Parse(
+            await authClient.GetStringAsync("/.well-known/oauth-authorization-server"));
+        query["iss"].Should().Be(metadata.RootElement.GetProperty("issuer").GetString());
+        metadata.RootElement.GetProperty("authorization_response_iss_parameter_supported").GetBoolean().Should().BeTrue();
+        (query["code"] is not null).Should().Be(approved);
+        (query["error"] is not null).Should().Be(!approved);
+    }
+
     [Fact]
     public async Task TokenExchange_InvalidCodeVerifier_Fails()
     {

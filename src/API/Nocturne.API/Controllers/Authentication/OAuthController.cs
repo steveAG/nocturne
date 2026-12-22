@@ -789,8 +789,16 @@ public class OAuthController : ControllerBase
             redirectUrl += $"&state={Uri.EscapeDataString(state)}";
         }
 
+        redirectUrl += IssuerParameter();
+
         return Redirect(redirectUrl);
     }
+
+    /// <summary>
+    /// The RFC 9207 <c>iss</c> parameter of an authorization response: the issuer the discovery
+    /// documents name, so a client that talks to more than one server can tell whose response it holds.
+    /// </summary>
+    private string IssuerParameter() => $"&iss={Uri.EscapeDataString(HttpContext.PublicSiteOrigin())}";
 
     private static OAuthError InvalidTarget() => new()
     {
@@ -818,6 +826,8 @@ public class OAuthController : ControllerBase
         {
             redirectUrl += $"&state={Uri.EscapeDataString(state)}";
         }
+
+        redirectUrl += IssuerParameter();
 
         return Redirect(redirectUrl);
     }

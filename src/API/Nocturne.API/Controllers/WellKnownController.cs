@@ -290,6 +290,10 @@ public class OpenIdConfiguration
     [JsonPropertyName("code_challenge_methods_supported")]
     public string[] CodeChallengeMethodsSupported { get; set; } = Array.Empty<string>();
 
+    /// <summary>RFC 9207: an authorization response carries <c>iss</c>.</summary>
+    [JsonPropertyName("authorization_response_iss_parameter_supported")]
+    public bool AuthorizationResponseIssParameterSupported { get; set; } = true;
+
     [JsonPropertyName("service_documentation")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ServiceDocumentation { get; set; }
@@ -371,6 +375,10 @@ public class OAuthAuthorizationServerMetadata
 
     [JsonPropertyName("code_challenge_methods_supported")]
     public string[] CodeChallengeMethodsSupported { get; set; } = Array.Empty<string>();
+
+    /// <summary>RFC 9207: an authorization response carries <c>iss</c>.</summary>
+    [JsonPropertyName("authorization_response_iss_parameter_supported")]
+    public bool AuthorizationResponseIssParameterSupported { get; set; } = true;
 
     [JsonPropertyName("service_documentation")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
