@@ -1,0 +1,95 @@
+---
+title: Connect an AI assistant
+---
+
+<script>
+  import Callout from '@nocturne/cms/components/Callout.svelte';
+</script>
+
+# Connect an AI assistant
+
+Nocturne serves a [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server on every
+site. An AI assistant that supports remote MCP servers, such as Claude on the desktop, on the web
+and on a phone, can use it to read your data and answer questions about it. For example, you can
+ask for your time in range over the last two weeks, or for the meals you logged last night.
+
+The server is read-only. An assistant can read your data, but it cannot change a record, a
+profile or a setting.
+
+<Callout type="info" title="Not medical advice">
+
+  The tools describe your data and never tell an assistant to suggest a dose or a change to your
+  therapy. An assistant can still make mistakes. Check what it tells you, and ask your care team
+  before you act on it.
+
+</Callout>
+
+## Before you start
+
+- Your site must be reachable from the internet over HTTPS. Claude connects from the servers of
+  its provider, not from your device, so a site that is only on your home network does not work.
+- You need a Nocturne account on the site, and a plan of your assistant that supports custom
+  connectors.
+
+## Add the connector in Claude
+
+1. Open **Settings**, then **Connectors**.
+2. Choose **Add custom connector**.
+3. Enter a name, for example `Nocturne`, and the address of the server:
+
+   ```text
+   https://your-site.example.com/mcp
+   ```
+
+   Use the address you open Nocturne at, and add `/mcp` to the end.
+
+4. Choose **Add**, then **Connect**.
+5. Sign in to Nocturne if it asks you to. Read the list of scopes on the consent screen, remove
+   the ones you do not want to give, and choose **Approve**.
+
+Claude registers itself with your site and keeps no password. On a team or enterprise plan, an
+owner adds the connector once for the organization, and each person then signs in to Nocturne
+with their own account.
+
+A connector you add on the desktop or on the web is also available in the Claude app on your
+phone. You do not have to repeat the steps there.
+
+## What an assistant can read
+
+Each tool needs one scope. If you do not give a scope, the assistant does not see the tools
+that need it, and a call to one of them fails.
+
+| Tool | What it returns | Scope |
+| --- | --- | --- |
+| `get_current_glucose` | The latest sensor reading and how it changed | `glucose.read` |
+| `get_glucose_readings` | Sensor readings in a time range | `glucose.read` |
+| `get_glucose_statistics` | Time in range, average, GMI and variability for a period | `reports.read` |
+| `get_treatments` | Insulin, carbohydrates and notes in a time range | `treatments.read` |
+| `get_therapy_profile` | The basal, carb ratio, sensitivity and target schedules now in force | `therapy.read` |
+| `get_device_status` | The latest loop, pump and uploader status | `devices.read` |
+
+Every tool limits the time range and the number of records it returns. Ask for a shorter range or
+a next page if an answer is cut short. Glucose values are in mg/dL and mmol/L.
+
+A token is limited to your role on the site. A person who can read only some of the data on a
+site cannot read the rest through an assistant.
+
+## Stop an assistant from reading your data
+
+Remove the connector in the assistant, or revoke it under Connectors & apps in your Nocturne settings, where it is
+listed with your other connected apps. The assistant cannot read your data after that.
+
+## For developers
+
+The server uses the Streamable HTTP transport and keeps no session. It follows the
+[MCP authorization specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization):
+
+- A request with no valid token gets `401` and a `WWW-Authenticate` header whose
+  `resource_metadata` names `/.well-known/oauth-protected-resource/mcp`.
+- That document ([RFC 9728](https://datatracker.ietf.org/doc/html/rfc9728)) names the site as its
+  authorization server. The server metadata of the site at `/.well-known/oauth-authorization-server`
+  gives the endpoints for dynamic client registration, authorization and tokens. The flow is the one
+  in [Connecting your app](/docs/connecting-apps): authorization code with PKCE.
+- A client may send the `resource` parameter
+  ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707)) with the authorization and token
+  requests. Nocturne accepts the address of the site and refuses another with `invalid_target`.
