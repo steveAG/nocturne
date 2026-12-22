@@ -45,10 +45,10 @@
 		handle /auth/bot/* {
 			import to_nocturne_web
 		}
-		handle /pebble {
+		handle /mcp {
 			import to_nocturne_api
 		}
-		handle /mcp {
+		handle /pebble {
 			import to_nocturne_api
 		}
 		handle /scalar {
