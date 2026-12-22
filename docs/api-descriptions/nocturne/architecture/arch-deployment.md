@@ -27,6 +27,7 @@ The gateway sends these paths directly to `nocturne-api`:
 - `/.well-known`
 - `/openapi` and `/scalar`
 - `/pebble`
+- `/mcp`
 
 Every other path goes to `nocturne-web`. Its server side forwards most `/api` requests to `nocturne-api`, answers a few itself, and renders the app for the rest. The diagram is the full list.
 

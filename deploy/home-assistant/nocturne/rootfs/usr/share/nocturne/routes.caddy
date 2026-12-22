@@ -48,6 +48,9 @@
 		handle /pebble {
 			import to_nocturne_api
 		}
+		handle /mcp {
+			import to_nocturne_api
+		}
 		handle /scalar {
 			import to_nocturne_api
 		}
