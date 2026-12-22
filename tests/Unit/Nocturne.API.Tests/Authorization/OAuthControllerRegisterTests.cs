@@ -153,4 +153,13 @@ public class OAuthControllerRegisterTests
 
         result.Should().BeOfType<OkObjectResult>();
     }
+
+    [Fact]
+    public void Registration_response_omits_the_members_the_client_did_not_register()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new ClientRegistrationResponse { ClientId = "c" });
+
+        json.Should().NotContain("null", "RFC 7591 section 3.2.1 omits what is absent and a validating client refuses a null");
+        json.Should().NotContain("software_id").And.NotContain("\"scope\"").And.NotContain("client_name");
+    }
 }

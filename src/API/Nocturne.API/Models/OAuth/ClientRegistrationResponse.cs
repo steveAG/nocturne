@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace Nocturne.API.Models.OAuth;
 
 /// <summary>
-/// RFC 7591 Dynamic Client Registration response body.
+/// RFC 7591 Dynamic Client Registration response body. A member the client did not register is
+/// omitted, as section 3.2.1 says, because clients that validate the body refuse a null.
 /// </summary>
 public class ClientRegistrationResponse
 {
@@ -23,6 +24,7 @@ public class ClientRegistrationResponse
     /// Human-readable name echoed from the registration request.
     /// </summary>
     [JsonPropertyName("client_name")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ClientName { get; set; }
 
     /// <summary>
@@ -56,11 +58,13 @@ public class ClientRegistrationResponse
     /// Space-delimited scopes the client is permitted to request.
     /// </summary>
     [JsonPropertyName("scope")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Scope { get; set; }
 
     /// <summary>
     /// Software identifier echoed from the registration request.
     /// </summary>
     [JsonPropertyName("software_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SoftwareId { get; set; }
 }
