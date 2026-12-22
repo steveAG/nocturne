@@ -38,6 +38,27 @@ describe("consent approval", () => {
     clientInfo.failure = undefined;
   });
 
+  it("tells the person an assistant passes what it receives to its provider, and no other app", async () => {
+    clientInfo.answer = { clientId: "trio", displayName: "Trio", isKnown: true, deletionAccess: "None" };
+    const disclosure = browserPage.getByText(
+      "This assistant sends the data it receives to its provider."
+    );
+
+    page.url = new URL(
+      "http://localhost/oauth/consent?client_id=trio&redirect_uri=trio%3A%2F%2Fcb&scope=glucose.read&code_challenge=abc&resource=https%3A%2F%2Fdev.localhost%2Fmcp"
+    ) as typeof page.url;
+    const withResource = render(ConsentPage);
+    await expect.element(disclosure).toBeVisible();
+    withResource.unmount();
+
+    page.url = new URL(
+      "http://localhost/oauth/consent?client_id=trio&redirect_uri=trio%3A%2F%2Fcb&scope=glucose.read&code_challenge=abc"
+    ) as typeof page.url;
+    render(ConsentPage);
+    await expect.element(approve()).toBeVisible();
+    await expect.element(disclosure).not.toBeInTheDocument();
+  });
+
   it("keeps Approve disabled until the API says what the app can delete", async () => {
     render(ConsentPage);
 

@@ -31,6 +31,14 @@
   const existingScopes = $derived(page.url.searchParams.get("existing_scopes") ?? "");
   /** The RFC 8707 resource the authorize request named; it goes back with the decision. */
   const resource = $derived(page.url.searchParams.get("resource") ?? "");
+  /** An assistant connects through the MCP endpoint, whose resource path is `/mcp`. */
+  const forAssistant = $derived.by(() => {
+    try {
+      return new URL(resource).pathname.replace(/\/+$/, "") === "/mcp";
+    } catch {
+      return false;
+    }
+  });
 
   const missingParams = $derived(!clientId || !redirectUri || !scope || !codeChallenge);
 
@@ -160,6 +168,15 @@
             <span class="break-all font-mono text-foreground">{redirectUri}</span>
           </p>
         </div>
+
+        {#if forAssistant}
+          <div class="flex items-start gap-3 rounded-md bg-muted/50 p-3">
+            <Globe class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+            <p class="text-sm text-muted-foreground">
+              This assistant sends the data it receives to its provider.
+            </p>
+          </div>
+        {/if}
 
         <Separator />
 
