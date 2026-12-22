@@ -2,15 +2,14 @@ using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Nocturne.API.Extensions;
-using Nocturne.API.Filters;
+using Nocturne.API.Reports;
 using Nocturne.Core.Contracts.Audit;
-using Nocturne.Infrastructure.Data.Entities;
 
 namespace Nocturne.API.Mcp;
 
 /// <summary>
 /// Writes one <c>read_access_log</c> row for a tool call when the tenant audits reads, as
-/// <see cref="ReadAccessAuditFilter"/> does for a V4 read.
+/// <see cref="Filters.ReadAccessAuditFilter"/> does for a V4 read.
 /// </summary>
 /// <remarks>
 /// A call the token's scopes do not cover never gets here, so a refusal leaves no row. A call that
@@ -31,8 +30,6 @@ internal static class McpReadAudit
         McpRequestHandler<CallToolRequestParams, CallToolResult> next,
         CancellationToken cancellationToken)
     {
-        var audit = await BeginAsync(context);
-
         CallToolResult result;
         try
         {
@@ -40,72 +37,63 @@ internal static class McpReadAudit
         }
         catch
         {
-            audit?.Invoke(StatusCodes.Status500InternalServerError);
+            await RecordAsync(context, StatusCodes.Status500InternalServerError, cancellationToken);
             throw;
         }
 
-        audit?.Invoke(result.IsError == true ? StatusCodes.Status500InternalServerError : StatusCodes.Status200OK);
+        await RecordAsync(
+            context,
+            result.IsError == true ? StatusCodes.Status500InternalServerError : StatusCodes.Status200OK,
+            cancellationToken);
         return result;
     }
 
     /// <summary>
-    /// Reads the tenant's audit setting and returns what writes the row once the status is known, or
-    /// null when reads are not audited or the setting could not be read.
+    /// Queues the row of the call when the tenant audits reads. Nothing here stops the call: a
+    /// failure, to read the setting or to queue the row, is logged.
     /// </summary>
-    private static async ValueTask<Action<int>?> BeginAsync(RequestContext<CallToolRequestParams> context)
+    private static async Task RecordAsync(
+        RequestContext<CallToolRequestParams> context,
+        int status,
+        CancellationToken cancellationToken)
     {
         var services = context.Services;
-        var logger = services?.GetService<ILoggerFactory>()?.CreateLogger(typeof(McpReadAudit));
         try
         {
             var httpContext = services?.GetService<IHttpContextAccessor>()?.HttpContext;
-            if (httpContext?.GetTenantContext() is not { } tenant)
-                return null;
-
-            var config = await services!.GetRequiredService<ITenantAuditConfigCache>().GetConfigAsync(tenant.TenantId);
-            if (!config.ReadAuditEnabled)
-                return null;
+            if (services is null || httpContext is null)
+                return;
 
             var tool = context.Params?.Name ?? string.Empty;
-            var auditContext = services!.GetRequiredService<IAuditContext>();
             var arguments = DeclaredArguments(context.MatchedPrimitive, context.Params?.Arguments);
-            var userAgent = httpContext.Request.Headers.UserAgent.ToString();
-            var writer = services!.GetRequiredService<ReadAccessLogWriter>();
-            var fingerprint = httpContext.GetAuthContext()?.CredentialFingerprint;
+            var audit = services.GetRequiredService<IAuditContext>();
+            var readLog = new ReportReadLog();
+            readLog.Record(tool, 0);
 
-            return status =>
-            {
-                try
+            await ReportReadAudit.WriteAsync(
+                services,
+                httpContext,
+                tool,
+                tenantId =>
                 {
-                    writer.Enqueue(new ReadAccessLogEntity
-                    {
-                        Id = Guid.CreateVersion7(),
-                        TenantId = tenant.TenantId,
-                        ActorSubjectId = auditContext.SubjectId,
-                        ActorName = auditContext.SubjectName,
-                        AuthType = auditContext.AuthType,
-                        TokenId = auditContext.TokenId,
-                        CredentialFingerprint = fingerprint,
-                        IpAddress = auditContext.IpAddress,
-                        UserAgent = string.IsNullOrEmpty(userAgent) ? null : userAgent,
-                        Endpoint = $"CALL {McpResource.Path} {tool}",
-                        EntityType = tool,
-                        QueryParametersJson = arguments,
-                        TraceId = auditContext.TraceId,
-                        StatusCode = status,
-                        CreatedAt = DateTime.UtcNow,
-                    });
-                }
-                catch (Exception ex)
-                {
-                    logger?.LogWarning(ex, "Failed to queue the MCP read access audit log entry");
-                }
-            };
+                    var entry = ReportReadAudit.BuildEntry(
+                        tenantId,
+                        $"CALL {McpResource.Path} {tool}",
+                        arguments,
+                        status,
+                        readLog,
+                        audit,
+                        httpContext,
+                        DateTime.UtcNow);
+                    entry.RecordCount = null;
+                    return entry;
+                },
+                cancellationToken);
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(ex, "Failed to prepare the MCP read access audit log entry");
-            return null;
+            services?.GetService<ILoggerFactory>()?.CreateLogger(typeof(McpReadAudit))
+                .LogWarning(ex, "Failed to write the MCP read access audit log entry");
         }
     }
 
