@@ -37,6 +37,8 @@ public class FixedWindowPolicyTableTests
 
     private static readonly Buckets PerClient = new(DirectAddress, DirectAddress, PersonBehindTheProxy);
     private static readonly Buckets PerHost = new(LoweredHost, LoweredHost, LoweredHost);
+    private static readonly Buckets PerHostAndClient = new(
+        $"{LoweredHost}|{DirectAddress}", $"{LoweredHost}|{DirectAddress}", $"{LoweredHost}|{PersonBehindTheProxy}");
     private static readonly Buckets PerClockFace = new(FaceBucket, FaceBucket, FaceBucket);
     private static readonly Buckets PerCredential = new(
         FaceBucket,
@@ -78,6 +80,7 @@ public class FixedWindowPolicyTableTests
         ("no-account-alerts", 300, TimeSpan.FromMinutes(1), PerCredential),
         ("clock-face-data", 120, TimeSpan.FromMinutes(1), PerClockFace),
         ("clock-alert-actions", 30, TimeSpan.FromMinutes(1), PerClockFace),
+        ("mcp", 120, TimeSpan.FromMinutes(1), PerHostAndClient),
     ];
 
     [Fact]

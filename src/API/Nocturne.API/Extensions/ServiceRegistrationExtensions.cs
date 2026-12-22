@@ -132,6 +132,12 @@ public static class ServiceRegistrationExtensions
     public const string WrappedPublicRateLimitPolicy = "wrapped-public";
 
     /// <summary>
+    /// Rate-limiting policy for the MCP endpoint, which is mapped rather than a controller action,
+    /// so the mapping and the registration read the same value.
+    /// </summary>
+    public const string McpRateLimitPolicy = "mcp";
+
+    /// <summary>
     /// The rate-limiting policies that count requests in a fixed window, each with its partition key,
     /// ceiling and window. A policy that bounds the calling client resolves its partition through
     /// <see cref="ClientRateLimitKey"/>, whose address is the one <see cref="ClientAddressResolver"/>
@@ -242,6 +248,11 @@ public static class ServiceRegistrationExtensions
         // A press is a person at the screen holding a button, so a face gets a few presses for each
         // alarm, not the polling budget of NoAccountAlertsRateLimitPolicy.
         (ClockAlertActionsRateLimitPolicy, ClockAlertActionsPartitionKey, 30, TimeSpan.FromMinutes(1)),
+        // An assistant reads on a person's behalf: one question can fan out into a few tool calls,
+        // each a database read bounded by its tool's range. The partition is the tenant host and the
+        // client address, so one assistant cannot spend a household's budget on another address,
+        // and the limiter runs before authentication, so the key cannot read the token.
+        (McpRateLimitPolicy, McpPartitionKey, 120, TimeSpan.FromMinutes(1)),
     ];
 
     /// <summary>
@@ -261,6 +272,13 @@ public static class ServiceRegistrationExtensions
     /// </remarks>
     internal static string TenantHostPartitionKey(HttpContext context) =>
         context.Request.Host.Host.ToLowerInvariant();
+
+    /// <summary>
+    /// Partition key for <see cref="McpRateLimitPolicy"/>: the request host, lowered, and the client of
+    /// <see cref="ClientRateLimitKey"/>.
+    /// </summary>
+    internal static string McpPartitionKey(HttpContext context) =>
+        $"{TenantHostPartitionKey(context)}|{ClientRateLimitKey.Resolve(context)}";
 
     /// <summary>
     /// Rate-limiting policy for running a custom report: at most <see cref="CustomReportRunConcurrency"/> runs at once per

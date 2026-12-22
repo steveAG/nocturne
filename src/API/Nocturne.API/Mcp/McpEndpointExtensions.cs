@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using ModelContextProtocol.AspNetCore;
+using Nocturne.API.Extensions;
 using Nocturne.API.Multitenancy;
 
 namespace Nocturne.API.Mcp;
@@ -47,6 +48,7 @@ public static class McpEndpointExtensions
     {
         endpoints
             .MapMcp(McpResource.Path)
+            .RequireRateLimiting(ServiceRegistrationExtensions.McpRateLimitPolicy)
             .RequireAuthorization(McpAccess.PolicyName)
             .ExcludeFromDescription();
 
