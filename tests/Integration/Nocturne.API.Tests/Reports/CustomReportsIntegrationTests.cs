@@ -831,16 +831,6 @@ public class CustomReportsIntegrationTests : ApiIntegrationTestBase
         both.GetProperty("errors").GetArrayLength().Should().BeGreaterThan(0, "a preset and a period together are refused as a spec's are");
     }
 
-    [Fact]
-    public async Task No_assistant_endpoint_or_protected_resource_document_is_served()
-    {
-        using var owner = Session(_slugA, _sessionA);
-        (await owner.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method = "initialize" }))
-            .StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed);
-        (await owner.GetAsync("/.well-known/oauth-protected-resource")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await owner.GetAsync("/.well-known/oauth-protected-resource/mcp")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
     private async Task<(Guid Subject, string Session)> SeedViewerAsync(string name)
     {
         await using var conn = await OpenPostgresAsync();

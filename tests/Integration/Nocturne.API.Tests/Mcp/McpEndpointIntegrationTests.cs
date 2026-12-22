@@ -1,0 +1,320 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using FluentAssertions;
+using Nocturne.API.Tests.Integration.Infrastructure;
+using Nocturne.Tests.Shared.Infrastructure;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Nocturne.API.Tests.Integration.Mcp;
+
+/// <summary>
+/// <c>/mcp</c> end to end: a refused request says where to sign in, the protected resource
+/// document names the site, the tools a token covers are the tools it sees and may call, a token
+/// reads only its own site, and the tools return what the site holds.
+/// </summary>
+[Collection(ApiIntegrationShards.Five)]
+[Trait("Category", "Integration")]
+public class McpEndpointIntegrationTests : ApiIntegrationTestBase
+{
+    private const string AllToolScopes = "glucose.read treatments.read reports.read therapy.read devices.read";
+
+    private string _baseDomain = null!;
+    private string _slugA = null!;
+    private string _slugB = null!;
+    private string _sessionA = null!;
+    private string _sessionB = null!;
+    private string _tokenA = null!;
+    private string _tokenB = null!;
+    private string _glucoseOnlyTokenA = null!;
+    private string _noToolScopeTokenA = null!;
+
+    public McpEndpointIntegrationTests(ApiIntegrationTestFixture fixture, ITestOutputHelper output)
+        : base(fixture, output) { }
+
+    public override async Task InitializeAsync()
+    {
+        await base.InitializeAsync();
+
+        using (var provision = CreateAuthenticatedClient())
+            (await provision.GetAsync("/api/v1/status")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await using var conn = await OpenPostgresAsync();
+        var tenantAId = await AuthTestHelpers.GetTenantIdAsync(conn);
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT slug FROM tenants WHERE id = @id;";
+            cmd.Parameters.AddWithValue("id", tenantAId);
+            _slugA = (string)(await cmd.ExecuteScalarAsync())!;
+        }
+
+        _slugB = $"mcp-b-{Guid.NewGuid():N}"[..18];
+        var tenantBId = await AuthTestHelpers.SeedTenantAsync(Fixture, _slugB, "MCP Tenant B");
+        _baseDomain = AuthTestHelpers.GetBaseDomain(ApiClient);
+
+        var (subjectA, _) = await AuthTestHelpers.SeedAuthenticatedSubjectAsync(conn, tenantAId, "MCP User A");
+        var (subjectB, _) = await AuthTestHelpers.SeedAuthenticatedSubjectAsync(conn, tenantBId, "MCP User B");
+        _sessionA = await AuthTestHelpers.IssueSessionTokenAsync(Fixture, subjectA);
+        _sessionB = await AuthTestHelpers.IssueSessionTokenAsync(Fixture, subjectB);
+
+        _tokenA = await OAuthTokenAsync(_slugA, _sessionA, AllToolScopes);
+        _tokenB = await OAuthTokenAsync(_slugB, _sessionB, AllToolScopes);
+        _glucoseOnlyTokenA = await OAuthTokenAsync(_slugA, _sessionA, "glucose.read");
+        _noToolScopeTokenA = await OAuthTokenAsync(_slugA, _sessionA, "food.read");
+    }
+
+    private async Task<string> OAuthTokenAsync(string slug, string session, string scope)
+    {
+        using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, slug, _baseDomain, session);
+        var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(signedIn, scope: scope);
+        return (await AuthTestHelpers.ExecutePkceFlowAsync(signedIn, clientId, scope: scope)).AccessToken;
+    }
+
+    private HttpClient On(string slug, string? token = null)
+    {
+        var client = AuthTestHelpers.CreateTenantClient(Fixture, slug, _baseDomain);
+        if (token is not null)
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private static async Task<HttpResponseMessage> RpcAsync(HttpClient client, string method, object? parameters = null, int id = 1)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params = parameters ?? new { } }),
+                Encoding.UTF8,
+                "application/json"),
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>The JSON-RPC message of a response, which the transport sends as JSON or as one server-sent event.</summary>
+    private static async Task<JsonElement> MessageAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.OK, body);
+        var json = response.Content.Headers.ContentType?.MediaType == "text/event-stream"
+            ? string.Join('\n', body.Split('\n').Where(line => line.StartsWith("data:")).Select(line => line[5..].Trim()))
+            : body;
+        return JsonDocument.Parse(json).RootElement.Clone();
+    }
+
+    private static async Task<JsonElement> ResultAsync(HttpClient client, string method, object? parameters = null)
+    {
+        var message = await MessageAsync(await RpcAsync(client, method, parameters));
+        message.TryGetProperty("error", out var error).Should().BeFalse(error.ToString());
+        return message.GetProperty("result");
+    }
+
+    private static async Task<string[]> ToolNamesAsync(HttpClient client) =>
+        (await ResultAsync(client, "tools/list")).GetProperty("tools")
+            .EnumerateArray().Select(tool => tool.GetProperty("name").GetString()!).Order().ToArray();
+
+    private static async Task<JsonElement> CallAsync(HttpClient client, string tool, object? arguments = null)
+    {
+        var result = await ResultAsync(client, "tools/call", new { name = tool, arguments = arguments ?? new { } });
+        result.TryGetProperty("isError", out var isError).Should().BeFalse($"{tool} failed: {result}");
+        return result.GetProperty("structuredContent");
+    }
+
+    private async Task PostGlucoseAsync(string slug, string session, int sgv, TimeSpan age)
+    {
+        using var client = AuthTestHelpers.CreateTenantBearerClient(Fixture, slug, _baseDomain, session);
+        var at = DateTimeOffset.UtcNow - age;
+        var response = await client.PostAsJsonAsync("/api/v1/entries", new[]
+        {
+            new { type = "sgv", sgv, direction = "Flat", date = at.ToUnixTimeMilliseconds(), dateString = at.UtcDateTime.ToString("o") },
+        });
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_request_without_a_token_is_refused_with_the_address_of_the_resource_metadata()
+    {
+        using var client = On(_slugA);
+
+        var response = await RpcAsync(client, "initialize");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var challenge = response.Headers.WwwAuthenticate.Single();
+        challenge.Scheme.Should().Be("Bearer");
+        challenge.Parameter.Should().Contain("resource_metadata=\"").And.Contain("/.well-known/oauth-protected-resource/mcp\"");
+        challenge.Parameter.Should().Contain("scope=\"devices.read glucose.read reports.read therapy.read treatments.read\"");
+        challenge.Parameter.Should().NotContain("error=");
+    }
+
+    [Fact]
+    public async Task A_token_the_site_does_not_accept_is_refused_as_invalid()
+    {
+        using var client = On(_slugA, "not-a-token");
+
+        var response = await RpcAsync(client, "initialize");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.Single().Parameter.Should().Contain("error=\"invalid_token\"");
+    }
+
+    [Fact]
+    public async Task The_resource_metadata_names_the_site_it_is_read_from()
+    {
+        foreach (var slug in new[] { _slugA, _slugB })
+        {
+            using var client = On(slug);
+            var challenge = (await RpcAsync(client, "initialize")).Headers.WwwAuthenticate.Single().Parameter!;
+            var address = new Uri(challenge.Split("resource_metadata=\"")[1].Split('"')[0]);
+            address.Host.Should().Be($"{slug}.{_baseDomain.Split(':')[0]}");
+
+            using var document = JsonDocument.Parse(await client.GetStringAsync(address.PathAndQuery));
+            var root = document.RootElement;
+            var origin = $"{address.Scheme}://{address.Authority}";
+            root.GetProperty("resource").GetString().Should().Be($"{origin}/mcp");
+            root.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString()).Should().Equal(origin);
+            root.GetProperty("bearer_methods_supported").EnumerateArray().Select(e => e.GetString()).Should().Equal("header");
+            root.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString())
+                .Should().BeEquivalentTo("glucose.read", "treatments.read", "reports.read", "therapy.read", "devices.read");
+
+            using var server = JsonDocument.Parse(await client.GetStringAsync("/.well-known/oauth-authorization-server"));
+            server.RootElement.GetProperty("issuer").GetString().Should().Be(origin, "the resource names this issuer, so a client can match them");
+        }
+    }
+
+    [Fact]
+    public async Task A_token_that_covers_the_tools_initializes_and_lists_them_all()
+    {
+        using var client = On(_slugA, _tokenA);
+
+        var initialized = await ResultAsync(client, "initialize", new
+        {
+            protocolVersion = "2025-06-18",
+            capabilities = new { },
+            clientInfo = new { name = "integration-test", version = "1" },
+        });
+
+        initialized.GetProperty("serverInfo").GetProperty("name").GetString().Should().Be("Nocturne");
+        (await ToolNamesAsync(client)).Should().Equal(
+            "get_current_glucose",
+            "get_device_status",
+            "get_glucose_readings",
+            "get_glucose_statistics",
+            "get_therapy_profile",
+            "get_treatments");
+    }
+
+    [Fact]
+    public async Task Every_tool_is_declared_read_only()
+    {
+        using var client = On(_slugA, _tokenA);
+
+        var tools = (await ResultAsync(client, "tools/list")).GetProperty("tools").EnumerateArray().ToList();
+
+        tools.Should().OnlyContain(tool => tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_token_sees_and_may_call_only_the_tools_its_scopes_cover()
+    {
+        using var client = On(_slugA, _glucoseOnlyTokenA);
+
+        (await ToolNamesAsync(client)).Should().Equal("get_current_glucose", "get_glucose_readings");
+
+        var refused = await MessageAsync(await RpcAsync(client, "tools/call", new { name = "get_treatments", arguments = new { } }));
+        refused.TryGetProperty("error", out var error).Should().BeTrue("the tool is not one this token covers");
+        error.GetProperty("message").GetString().Should().Contain("Unknown tool");
+        (await CallAsync(client, "get_current_glucose")).ValueKind.Should().Be(JsonValueKind.Object);
+    }
+
+    [Fact]
+    public async Task A_token_that_covers_no_tool_is_refused_as_lacking_scope()
+    {
+        using var client = On(_slugA, _noToolScopeTokenA);
+
+        var response = await RpcAsync(client, "tools/list");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        response.Headers.WwwAuthenticate.Single().Parameter.Should().Contain("error=\"insufficient_scope\"");
+    }
+
+    [Fact]
+    public async Task A_session_token_with_no_oauth_grant_still_authenticates_by_header_only()
+    {
+        using var client = On(_slugA, _sessionA);
+
+        (await ToolNamesAsync(client)).Should().HaveCount(6);
+    }
+
+    [Fact]
+    public async Task A_token_for_one_site_is_not_accepted_by_another()
+    {
+        using var onB = On(_slugB, _tokenA);
+
+        var response = await RpcAsync(onB, "tools/list");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task The_tools_return_what_the_site_holds_and_nothing_of_another_site()
+    {
+        await PostGlucoseAsync(_slugA, _sessionA, 100, TimeSpan.FromMinutes(40));
+        await PostGlucoseAsync(_slugA, _sessionA, 140, TimeSpan.FromMinutes(20));
+        await PostGlucoseAsync(_slugA, _sessionA, 180, TimeSpan.FromMinutes(5));
+        await PostGlucoseAsync(_slugB, _sessionB, 250, TimeSpan.FromMinutes(5));
+
+        using var a = On(_slugA, _tokenA);
+        using var b = On(_slugB, _tokenB);
+
+        var current = await CallAsync(a, "get_current_glucose");
+        current.GetProperty("reading").GetProperty("mgdl").GetDouble().Should().Be(180);
+        current.GetProperty("reading").GetProperty("mmol").GetDouble().Should().Be(10);
+        current.GetProperty("minutesAgo").GetInt32().Should().BeInRange(4, 8);
+
+        var readings = await CallAsync(a, "get_glucose_readings");
+        readings.GetProperty("total").GetInt32().Should().Be(3);
+        readings.GetProperty("readings").EnumerateArray().Select(r => r.GetProperty("mgdl").GetDouble())
+            .Should().Equal(new[] { 180d, 140d, 100d }, "newest first");
+
+        var firstPage = await CallAsync(a, "get_glucose_readings", new { limit = 2 });
+        firstPage.GetProperty("hasMore").GetBoolean().Should().BeTrue();
+        var secondPage = await CallAsync(a, "get_glucose_readings", new { limit = 2, offset = 2 });
+        secondPage.GetProperty("readings").EnumerateArray().Select(r => r.GetProperty("mgdl").GetDouble()).Should().Equal(100);
+        secondPage.GetProperty("hasMore").GetBoolean().Should().BeFalse();
+
+        var statistics = await CallAsync(a, "get_glucose_statistics", new { from = DateTimeOffset.UtcNow.AddHours(-2) });
+        statistics.GetProperty("readingCount").GetInt32().Should().Be(3);
+        statistics.GetProperty("averageMgdl").GetDouble().Should().Be(140);
+
+        (await CallAsync(b, "get_current_glucose")).GetProperty("reading").GetProperty("mgdl").GetDouble().Should().Be(250);
+        (await CallAsync(b, "get_glucose_readings")).GetProperty("total").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_range_longer_than_a_tool_allows_is_refused_with_a_reason()
+    {
+        using var client = On(_slugA, _tokenA);
+
+        var result = await ResultAsync(client, "tools/call", new
+        {
+            name = "get_glucose_readings",
+            arguments = new { from = DateTimeOffset.UtcNow.AddDays(-90) },
+        });
+
+        result.GetProperty("isError").GetBoolean().Should().BeTrue();
+        result.GetProperty("content")[0].GetProperty("text").GetString().Should().Contain("31 days");
+    }
+
+    [Fact]
+    public async Task Tools_with_nothing_to_report_answer_empty_rather_than_fail()
+    {
+        using var client = On(_slugA, _tokenA);
+
+        (await CallAsync(client, "get_device_status")).GetProperty("pump").ValueKind.Should().Be(JsonValueKind.Null);
+        (await CallAsync(client, "get_treatments")).GetProperty("total").GetInt32().Should().BeGreaterThanOrEqualTo(0);
+    }
+}

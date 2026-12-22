@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.DependencyInjection;
+using Nocturne.API.Mcp;
 
 namespace Nocturne.API.Authorization;
 
@@ -30,7 +31,9 @@ public static class AuthorizationConfiguration
     public static IServiceCollection AddNocturneAuthorization(this IServiceCollection services)
     {
         services.AddTransient<IAuthorizationHandler, HasPermissionsHandler>();
-        services.AddSingleton<IAuthorizationMiddlewareResultHandler, NightscoutV3ChallengeResultHandler>();
+        services.AddTransient<IAuthorizationHandler, McpAccessHandler>();
+        services.AddSingleton<NightscoutV3ChallengeResultHandler>();
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, McpChallengeResultHandler>();
 
         var hasPermissionsPolicy = new AuthorizationPolicyBuilder()
             .AddRequirements(new HasPermissionsRequirement())
@@ -39,6 +42,7 @@ public static class AuthorizationConfiguration
         services.AddAuthorization(options =>
         {
             options.AddPolicy(PolicyNames.HasPermissions, hasPermissionsPolicy);
+            options.AddPolicy(McpAccess.PolicyName, policy => policy.AddRequirements(new McpAccessRequirement()));
             options.FallbackPolicy = hasPermissionsPolicy;
 
             // DefaultPolicy is deliberately left at the framework's RequireAuthenticatedUser.

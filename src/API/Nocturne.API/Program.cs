@@ -29,6 +29,7 @@ using Nocturne.Core.Contracts.Audit;
 using Nocturne.API.Extensions;
 using Nocturne.API.Filters;
 using Nocturne.API.Hubs;
+using Nocturne.API.Mcp;
 using Nocturne.API.Reports;
 using Nocturne.API.Middleware;
 using Nocturne.API.Multitenancy;
@@ -250,6 +251,7 @@ builder.Services.AddMigrationServices();
 builder.Services.AddCustomReports();
 builder.Services.AddPeers(builder.Configuration);
 builder.Services.AddRelay(builder.Configuration, builder.Environment);
+builder.Services.AddNocturneMcp();
 
 
 // Configure JWT authentication - derive signing key from instance key
@@ -512,6 +514,8 @@ app.UseMiddleware<CompatibilityProxyMiddleware>();
 
 // Map native API controllers
 app.MapControllers();
+
+app.MapNocturneMcp();
 
 // Map SignalR hubs for real-time communication
 app.MapHub<DataHub>("/hubs/data");
