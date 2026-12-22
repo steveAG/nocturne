@@ -95,6 +95,13 @@ public class OAuthAuthorizationCodeEntity : ITenantScoped, IEntityCreated
     public bool LimitTo24Hours { get; set; }
 
     /// <summary>
+    /// The RFC 8707 resource the tokens exchanged for this code are addressed to; null for the API.
+    /// </summary>
+    [MaxLength(2048)]
+    [Column("resource")]
+    public string? Resource { get; set; }
+
+    /// <summary>
     /// Whether this authorization code has expired
     /// </summary>
     [NotMapped]

@@ -132,6 +132,13 @@ public class AuthContext
     public DateTimeOffset? ExpiresAt { get; set; }
 
     /// <summary>
+    /// The audience (<c>aud</c>) an OAuth access token was issued for; null for every other
+    /// credential. A token minted from a grant bound to a resource indicator carries that resource
+    /// here instead of the API audience.
+    /// </summary>
+    public string? Audience { get; set; }
+
+    /// <summary>
     /// When a follower is acting on behalf of a data owner, this is the data owner's subject ID.
     /// Null when acting as self.
     /// </summary>

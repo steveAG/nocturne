@@ -513,7 +513,8 @@ public class OAuthDeviceCodeExchangeTests : IDisposable
                 It.IsAny<Guid?>(),
                 It.IsAny<TimeSpan?>(),
                 It.IsAny<bool>(),
-                It.IsAny<Guid?>()))
+                It.IsAny<Guid?>(),
+                It.IsAny<string?>()))
             .Returns(TestAccessToken);
         _mockJwtService.Setup(j => j.GetAccessTokenLifetime())
             .Returns(TimeSpan.FromHours(1));
@@ -793,7 +794,8 @@ public class OAuthDeviceCodeExchangeTests : IDisposable
             It.IsAny<Guid?>(),
             It.IsAny<TimeSpan?>(),
             It.IsAny<bool>(),
-            It.IsAny<Guid?>()), Times.Once);
+            It.IsAny<Guid?>(),
+            It.IsAny<string?>()), Times.Once);
     }
 
     [Fact]

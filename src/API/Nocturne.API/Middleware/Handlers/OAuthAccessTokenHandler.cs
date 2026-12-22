@@ -4,6 +4,7 @@ using Nocturne.Core.Contracts.Multitenancy;
 using Nocturne.Core.Models.Authorization;
 using Nocturne.API.Authorization;
 using Nocturne.API.Extensions;
+using Nocturne.API.Mcp;
 using Nocturne.API.Services.Auth;
 
 namespace Nocturne.API.Middleware.Handlers;
@@ -83,7 +84,7 @@ public class OAuthAccessTokenHandler : IAuthHandler
 
         using var scope = _scopeFactory.CreateScope();
         var credentialValidator = scope.ServiceProvider.GetRequiredService<IJwtCredentialValidator>();
-        var validationResult = await credentialValidator.ValidateAsync(token);
+        var validationResult = await credentialValidator.ValidateAsync(token, AcceptedAudience(context));
 
         if (!validationResult.IsValid)
         {
@@ -122,6 +123,7 @@ public class OAuthAccessTokenHandler : IAuthHandler
             ClientId = claims.ClientId,
             RawToken = token,
             ExpiresAt = claims.ExpiresAt,
+            Audience = claims.Audience,
             LimitTo24Hours = claims.LimitTo24Hours,
         };
 
@@ -133,6 +135,14 @@ public class OAuthAccessTokenHandler : IAuthHandler
 
         return AuthResult.Success(authContext);
     }
+
+    /// <summary>
+    /// The audience a token may carry in place of the API's: this site's MCP resource, accepted on
+    /// the MCP endpoint alone. A token addressed to it is refused everywhere else, so a credential an
+    /// assistant's provider holds cannot be replayed against the API.
+    /// </summary>
+    private static string? AcceptedAudience(HttpContext context) =>
+        context.Request.Path.StartsWithSegments(McpResource.Path) ? McpResource.Identifier(context) : null;
 
     /// <summary>
     /// Extracts the bearer token from the Authorization header, or — on a SignalR hub path only —

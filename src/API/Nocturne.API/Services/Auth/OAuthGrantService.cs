@@ -59,13 +59,14 @@ public class OAuthGrantService : IOAuthGrantService
         Guid subjectId,
         IEnumerable<string> scopes,
         bool limitTo24Hours = false,
+        string? resource = null,
         CancellationToken ct = default)
     {
         await using var unit = await DbUnitOfWork.OpenAsync(_contexts, ct);
         StagedGrantConsent? consent = null;
         await unit.CommitAsync(
             async token => consent = await _consent.StageAsync(
-                unit, clientEntityId, subjectId, scopes, limitTo24Hours, ct: token),
+                unit, clientEntityId, subjectId, scopes, limitTo24Hours, resource: resource, ct: token),
             ct);
 
         if (consent is null)

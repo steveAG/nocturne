@@ -60,8 +60,34 @@ public interface IJwtService
         Guid? grantId = null
     );
 
+    /// <summary>
+    /// Generate an access token for the OAuth grant it is minted from, addressed to
+    /// <paramref name="audience"/> in place of the API audience. The parameters other than
+    /// <paramref name="audience"/> are those of the overload above.
+    /// </summary>
+    /// <param name="audience">The resource the grant is bound to; null mints the API audience.</param>
+    string GenerateAccessToken(
+        SubjectInfo subject,
+        IEnumerable<string> permissions,
+        IEnumerable<string> roles,
+        IEnumerable<string> scopes,
+        string? clientId,
+        bool limitTo24Hours,
+        Guid? tenantId,
+        TimeSpan? lifetime,
+        bool platformAccess,
+        Guid? grantId,
+        string? audience
+    );
+
     /// <returns>Validation result with claims if valid</returns>
     JwtValidationResult ValidateAccessToken(string token);
+
+    /// <summary>
+    /// Validates <paramref name="token"/> as <see cref="ValidateAccessToken(string)"/> does, and also
+    /// accepts a token addressed to <paramref name="additionalAudience"/>.
+    /// </summary>
+    JwtValidationResult ValidateAccessToken(string token, string additionalAudience);
 
     /// <summary>
     /// Generate a refresh token (random string, stored in DB)
@@ -171,6 +197,11 @@ public class JwtClaims
     /// them. When set, the grant's revocation state decides whether the token is still usable.
     /// </summary>
     public Guid? GrantId { get; set; }
+
+    /// <summary>
+    /// The audience (<c>aud</c>) the token is addressed to.
+    /// </summary>
+    public string? Audience { get; set; }
 
     /// <summary>
     /// The refresh-token family (<c>sid</c>) a session token was minted for. Null for every other

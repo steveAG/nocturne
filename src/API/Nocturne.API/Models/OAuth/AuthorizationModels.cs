@@ -51,6 +51,12 @@ public class ConsentApprovalRequest
     /// </summary>
     [FromForm(Name = "limit_to_24_hours")]
     public bool LimitTo24Hours { get; set; }
+
+    /// <summary>
+    /// RFC 8707 resource the authorization request named, as the consent page received it.
+    /// </summary>
+    [FromForm(Name = "resource")]
+    public string? Resource { get; set; }
 }
 
 /// <summary>

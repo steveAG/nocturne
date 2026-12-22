@@ -20,6 +20,13 @@ public interface IJwtCredentialValidator
     /// not been revoked and the grant behind it is live: neither revoked nor past its expiry.
     /// </summary>
     Task<JwtCredentialResult> ValidateAsync(string token, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// As <see cref="ValidateAsync(string, CancellationToken)"/>, and also accepts a token addressed
+    /// to <paramref name="additionalAudience"/> instead of the API; null accepts the API alone.
+    /// </summary>
+    Task<JwtCredentialResult> ValidateAsync(
+        string token, string? additionalAudience, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Why a JWT credential was refused.</summary>
@@ -79,10 +86,17 @@ public sealed class JwtCredentialValidator : IJwtCredentialValidator
     }
 
     /// <inheritdoc />
+    public Task<JwtCredentialResult> ValidateAsync(
+        string token, CancellationToken cancellationToken = default) =>
+        ValidateAsync(token, null, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<JwtCredentialResult> ValidateAsync(
-        string token, CancellationToken cancellationToken = default)
+        string token, string? additionalAudience, CancellationToken cancellationToken = default)
     {
-        var validation = _jwtService.ValidateAccessToken(token);
+        var validation = additionalAudience is null
+            ? _jwtService.ValidateAccessToken(token)
+            : _jwtService.ValidateAccessToken(token, additionalAudience);
         if (!validation.IsValid || validation.Claims is null)
         {
             _logger.LogDebug("JWT validation failed: {Error}", validation.Error);

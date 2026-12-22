@@ -77,6 +77,7 @@ public class OAuthTokenService : IOAuthTokenService
         string redirectUri,
         string codeChallenge,
         bool limitTo24Hours = false,
+        string? resource = null,
         CancellationToken ct = default
     )
     {
@@ -92,7 +93,8 @@ public class OAuthTokenService : IOAuthTokenService
                 redirectUri,
                 codeChallenge,
                 UtcNow.Add(AuthorizationCodeLifetime),
-                limitTo24Hours),
+                limitTo24Hours,
+                resource),
             ct);
 
         _logger.LogDebug(
@@ -175,6 +177,7 @@ public class OAuthTokenService : IOAuthTokenService
             authCode.SubjectId,
             authCode.Scopes,
             limitTo24Hours: authCode.LimitTo24Hours,
+            resource: authCode.Resource,
             ct: ct
         );
 
@@ -305,18 +308,27 @@ public class OAuthTokenService : IOAuthTokenService
         await _grantService.UpdateLastUsedAsync(oauthToken.GrantId, null, null, ct);
 
         var lifetime = GrantTokenLifetime.Of(_jwtService.GetAccessTokenLifetime(), grant.ExpiresAt, _timeProvider.GetUtcNow());
+        var scopes = TokenScopes(grant.Scopes, grant.Resource);
         var accessToken = await GenerateAccessTokenAsync(
-            grant.Id, grant.TenantId, grant.Scopes, grant.ClientId, grant.LimitTo24Hours, subject, lifetime);
+            grant.Id, grant.TenantId, scopes, grant.ClientId, grant.LimitTo24Hours, subject, lifetime, grant.Resource);
 
         var expiresIn = (int)lifetime.TotalSeconds;
-        var scopeStr = string.Join(" ", grant.Scopes);
+        var scopeStr = string.Join(" ", scopes);
 
         return OAuthTokenResult.Ok(accessToken, newRefreshToken, expiresIn, scopeStr);
     }
 
+    /// <summary>
+    /// The scopes a token minted from a grant carries. A grant bound to a resource yields the read
+    /// scopes only, whatever the grant holds, so a token addressed to an assistant's provider can
+    /// never write.
+    /// </summary>
+    private static IReadOnlyList<string> TokenScopes(IReadOnlyList<string> grantScopes, string? resource) =>
+        resource is null ? grantScopes : grantScopes.Where(Scope.IsReadScope).ToList();
+
     private async Task<string> GenerateAccessTokenAsync(
         Guid grantId, Guid tenantId, IReadOnlyList<string> scopes, string? clientId, bool limitTo24Hours, Subject subject,
-        TimeSpan lifetime)
+        TimeSpan lifetime, string? audience)
     {
         var subjectInfo = new SubjectInfo
         {
@@ -337,7 +349,9 @@ public class OAuthTokenService : IOAuthTokenService
             limitTo24Hours: limitTo24Hours,
             tenantId: tenantId,
             lifetime: lifetime,
-            grantId: grantId
+            platformAccess: false,
+            grantId: grantId,
+            audience: audience
         );
     }
 
@@ -653,8 +667,9 @@ public class OAuthTokenService : IOAuthTokenService
         OAuthGrantInfo grant, Subject subject, CancellationToken ct)
     {
         var lifetime = GrantTokenLifetime.Of(_jwtService.GetAccessTokenLifetime(), grant.ExpiresAt, _timeProvider.GetUtcNow());
+        var scopes = TokenScopes(grant.Scopes, grant.Resource);
         var accessToken = await GenerateAccessTokenAsync(
-            grant.Id, grant.TenantId, grant.Scopes, grant.ClientId, grant.LimitTo24Hours, subject, lifetime);
+            grant.Id, grant.TenantId, scopes, grant.ClientId, grant.LimitTo24Hours, subject, lifetime, grant.Resource);
 
         // Generate and store refresh token
         var refreshToken = _jwtService.GenerateRefreshToken();
@@ -668,10 +683,10 @@ public class OAuthTokenService : IOAuthTokenService
 
         _logger.LogInformation(
             "OAuthAudit: {Event} grant_id={GrantId} client_id={ClientId} subject_id={SubjectId} scopes={Scopes}",
-            "token_issued", grant.Id, grant.ClientId, grant.SubjectId, string.Join(" ", grant.Scopes));
+            "token_issued", grant.Id, grant.ClientId, grant.SubjectId, string.Join(" ", scopes));
 
         var expiresIn = (int)lifetime.TotalSeconds;
-        var scope = string.Join(" ", grant.Scopes);
+        var scope = string.Join(" ", scopes);
 
         return OAuthTokenResult.Ok(accessToken, refreshToken, expiresIn, scope);
     }

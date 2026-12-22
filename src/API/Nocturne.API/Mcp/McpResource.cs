@@ -1,4 +1,5 @@
 using Nocturne.API.Multitenancy;
+using Nocturne.Core.Models.Authorization;
 
 namespace Nocturne.API.Mcp;
 
@@ -20,6 +21,28 @@ public static class McpResource
     /// <summary>The address of the protected resource metadata of the site <paramref name="context"/> resolved to.</summary>
     public static string MetadataAddress(HttpContext context) =>
         context.PublicSiteOrigin() + MetadataPath;
+
+    /// <summary>
+    /// The identifier of this site's MCP resource when <paramref name="resource"/> names it, else
+    /// null. A request for it is bound to that audience (<see cref="ReadScopes"/>).
+    /// </summary>
+    public static string? BoundAudience(string? resource, HttpContext context)
+    {
+        if (string.IsNullOrEmpty(resource))
+        {
+            return null;
+        }
+
+        var identifier = Identifier(context);
+        return string.Equals(resource, identifier, StringComparison.OrdinalIgnoreCase) ? identifier : null;
+    }
+
+    /// <summary>
+    /// The scopes of <paramref name="scopes"/> a token for the MCP resource may carry: the read tier
+    /// only, because the endpoint reads and an assistant's provider holds the token.
+    /// </summary>
+    public static IReadOnlySet<string> ReadScopes(IEnumerable<string> scopes) =>
+        scopes.Where(Scope.IsReadScope).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// Whether <paramref name="resource"/>, the <c>resource</c> parameter of an authorization or

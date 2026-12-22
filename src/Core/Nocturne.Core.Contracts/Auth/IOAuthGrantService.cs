@@ -19,12 +19,18 @@ public interface IOAuthGrantService
     /// Whether tokens minted from the grant may read only the last 24 hours. The latest consent
     /// sets it.
     /// </param>
+    /// <param name="resource">
+    /// The RFC 8707 resource the grant's tokens are addressed to; null for the API. A consent for a
+    /// resource other than the one the active grant holds replaces that grant's scopes instead of
+    /// widening them.
+    /// </param>
     /// <returns>The grant as written; null when the subject holds no membership of the tenant, so nothing was written.</returns>
     Task<OAuthGrantInfo?> CreateOrUpdateGrantAsync(
         Guid clientEntityId,
         Guid subjectId,
         IEnumerable<string> scopes,
         bool limitTo24Hours = false,
+        string? resource = null,
         CancellationToken ct = default
     );
 
@@ -155,4 +161,7 @@ public class OAuthGrantInfo
 
     /// <summary>Whether tokens minted from the grant may read only the last 24 hours.</summary>
     public bool LimitTo24Hours { get; set; }
+
+    /// <summary>The RFC 8707 resource the grant's tokens are addressed to; null for the API.</summary>
+    public string? Resource { get; set; }
 }

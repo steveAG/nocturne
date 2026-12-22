@@ -200,6 +200,58 @@ public class OAuthGrantServiceTests : IDisposable
     }
 
     // ---------------------------------------------------------------
+    // Resource binding
+    // ---------------------------------------------------------------
+
+    private const string McpResource = "https://acme.example.test/mcp";
+
+    [Fact]
+    public async Task AConsentForAResourceIsRecordedOnTheGrant()
+    {
+        using var db = CreateDbContext();
+        await SeedClientAsync(db);
+        await SeedSubjectAsync(db, _ownerSubjectId, "Owner");
+        var service = CreateService(db);
+
+        var created = await service.CreateOrUpdateGrantAsync(
+            _testClientEntityId, _ownerSubjectId, [Scope.GlucoseRead], resource: McpResource);
+
+        created!.Resource.Should().Be(McpResource);
+        (await service.GetActiveGrantAsync(_testClientEntityId, _ownerSubjectId))!.Resource.Should().Be(McpResource);
+    }
+
+    [Fact]
+    public async Task AConsentForTheSameResourceWidensTheGrant()
+    {
+        using var db = CreateDbContext();
+        await SeedClientAsync(db);
+        await SeedSubjectAsync(db, _ownerSubjectId, "Owner");
+        var service = CreateService(db);
+
+        await service.CreateOrUpdateGrantAsync(_testClientEntityId, _ownerSubjectId, [Scope.GlucoseRead], resource: McpResource);
+        var widened = await service.CreateOrUpdateGrantAsync(
+            _testClientEntityId, _ownerSubjectId, [Scope.TreatmentsRead], resource: McpResource);
+
+        widened!.Scopes.Should().BeEquivalentTo([Scope.GlucoseRead, Scope.TreatmentsRead]);
+    }
+
+    [Fact]
+    public async Task AConsentForAnotherResourceReplacesTheGrantsScopesInsteadOfWideningThem()
+    {
+        using var db = CreateDbContext();
+        await SeedClientAsync(db);
+        await SeedSubjectAsync(db, _ownerSubjectId, "Owner");
+        var service = CreateService(db);
+
+        await service.CreateOrUpdateGrantAsync(_testClientEntityId, _ownerSubjectId, [Scope.TreatmentsReadWrite]);
+        var rebound = await service.CreateOrUpdateGrantAsync(
+            _testClientEntityId, _ownerSubjectId, [Scope.GlucoseRead], resource: McpResource);
+
+        rebound!.Scopes.Should().BeEquivalentTo([Scope.GlucoseRead]);
+        rebound.Resource.Should().Be(McpResource);
+    }
+
+    // ---------------------------------------------------------------
     // GetOwnAppGrantsAsync
     // ---------------------------------------------------------------
 

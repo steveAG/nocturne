@@ -167,6 +167,21 @@ public class OAuthController : ControllerBase
             });
         }
 
+        // A request for this site's MCP endpoint is bound to it and may ask for reads only.
+        var audience = McpResource.BoundAudience(resource, HttpContext);
+        if (audience is not null)
+        {
+            requestedScopes = [.. McpResource.ReadScopes(Scope.Normalize(requestedScopes))];
+            if (requestedScopes.Length == 0)
+            {
+                return BadRequest(new OAuthError
+                {
+                    Error = "invalid_scope",
+                    ErrorDescription = "The MCP endpoint is read-only: request at least one read scope.",
+                });
+            }
+        }
+
         // Look up the registered client; clients must register via DCR before authorize
         var client = await _clientService.GetClientAsync(client_id);
         if (client == null)
@@ -218,6 +233,13 @@ public class OAuthController : ControllerBase
 
         // Check if an active grant exists with sufficient scopes
         var existingGrant = await _grantService.GetActiveGrantAsync(client.Id, subjectId);
+        // A grant bound to another resource is not silently reused: its scopes were consented to
+        // for that resource.
+        if (existingGrant != null && existingGrant.Resource != audience)
+        {
+            existingGrant = null;
+        }
+
         if (existingGrant != null)
         {
             var existingSet = new HashSet<string>(existingGrant.Scopes);
@@ -234,7 +256,8 @@ public class OAuthController : ControllerBase
                     redirect_uri,
                     code_challenge,
                     state,
-                    HttpContext.InheritOwnCredentialHistoryClamp(existingGrant.LimitTo24Hours)
+                    HttpContext.InheritOwnCredentialHistoryClamp(existingGrant.LimitTo24Hours),
+                    audience
                 );
             }
         }
@@ -243,7 +266,8 @@ public class OAuthController : ControllerBase
         var existingScopeString = existingGrant != null
             ? string.Join(" ", existingGrant.Scopes)
             : null;
-        var consentUrl = BuildConsentUrl(client_id, redirect_uri, scope!, state, code_challenge, existingScopeString);
+        var consentUrl = BuildConsentUrl(
+            client_id, redirect_uri, string.Join(' ', requestedScopes), state, code_challenge, existingScopeString, audience);
         return Redirect(consentUrl);
     }
 
@@ -291,6 +315,11 @@ public class OAuthController : ControllerBase
             });
         }
 
+        if (!McpResource.IsAcceptedIndicator(request.Resource, HttpContext))
+        {
+            return BadRequest(InvalidTarget());
+        }
+
         // If user denied
         if (!request.Approved)
         {
@@ -305,6 +334,12 @@ public class OAuthController : ControllerBase
         // Validate scopes
         var scopes = request.Scope?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
         var normalizedScopes = Scope.Normalize(scopes);
+
+        var audience = McpResource.BoundAudience(request.Resource, HttpContext);
+        if (audience is not null)
+        {
+            normalizedScopes = McpResource.ReadScopes(normalizedScopes);
+        }
 
         if (normalizedScopes.Count == 0)
         {
@@ -335,7 +370,8 @@ public class OAuthController : ControllerBase
             request.RedirectUri,
             request.CodeChallenge,
             request.State,
-            HttpContext.InheritOwnCredentialHistoryClamp(request.LimitTo24Hours)
+            HttpContext.InheritOwnCredentialHistoryClamp(request.LimitTo24Hours),
+            audience
         );
     }
 
@@ -731,7 +767,8 @@ public class OAuthController : ControllerBase
         string redirectUri,
         string codeChallenge,
         string? state,
-        bool limitTo24Hours = false
+        bool limitTo24Hours = false,
+        string? resource = null
     )
     {
         var code = await _tokenService.GenerateAuthorizationCodeAsync(
@@ -740,7 +777,8 @@ public class OAuthController : ControllerBase
             scopes,
             redirectUri,
             codeChallenge,
-            limitTo24Hours
+            limitTo24Hours,
+            resource
         );
 
         var separator = redirectUri.Contains('?') ? '&' : '?';
@@ -790,7 +828,8 @@ public class OAuthController : ControllerBase
         string scope,
         string? state,
         string codeChallenge,
-        string? existingScopes = null
+        string? existingScopes = null,
+        string? resource = null
     )
     {
         var qs = $"client_id={Uri.EscapeDataString(clientId)}" +
@@ -806,6 +845,11 @@ public class OAuthController : ControllerBase
         if (!string.IsNullOrEmpty(existingScopes))
         {
             qs += $"&existing_scopes={Uri.EscapeDataString(existingScopes)}";
+        }
+
+        if (!string.IsNullOrEmpty(resource))
+        {
+            qs += $"&resource={Uri.EscapeDataString(resource)}";
         }
 
         return $"/oauth/consent?{qs}";

@@ -246,9 +246,10 @@ public static class AuthTestHelpers
         HttpClient authenticatedClient,
         string clientId,
         string redirectUri = "http://localhost:9999/callback",
-        string scope = "glucose.read treatments.read")
+        string scope = "glucose.read treatments.read",
+        string? resource = null)
     {
-        var (code, codeVerifier) = await AuthorizeAsync(authenticatedClient, clientId, redirectUri, scope);
+        var (code, codeVerifier) = await AuthorizeAsync(authenticatedClient, clientId, redirectUri, scope, resource);
 
         var tokenForm = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -285,7 +286,8 @@ public static class AuthTestHelpers
         HttpClient authenticatedClient,
         string clientId,
         string redirectUri = "http://localhost:9999/callback",
-        string scope = "glucose.read treatments.read")
+        string scope = "glucose.read treatments.read",
+        string? resource = null)
     {
         var (codeVerifier, codeChallenge) = GeneratePkceChallenge();
 
@@ -300,16 +302,20 @@ public static class AuthTestHelpers
             noRedirectClient.DefaultRequestHeaders.TryAddWithoutValidation(header.Key, header.Value);
         }
 
-        var consentForm = new FormUrlEncodedContent(new Dictionary<string, string>
+        var consent = new Dictionary<string, string>
         {
             ["client_id"] = clientId,
             ["redirect_uri"] = redirectUri,
             ["scope"] = scope,
             ["code_challenge"] = codeChallenge,
             ["approved"] = "true"
-        });
+        };
+        if (resource is not null)
+        {
+            consent["resource"] = resource;
+        }
 
-        var authorizeResponse = await noRedirectClient.PostAsync("/api/oauth/authorize", consentForm);
+        var authorizeResponse = await noRedirectClient.PostAsync("/api/oauth/authorize", new FormUrlEncodedContent(consent));
 
         var location = authorizeResponse.Headers.Location
                        ?? throw new InvalidOperationException(

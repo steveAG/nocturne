@@ -385,6 +385,7 @@ public class OAuthGrantRepository : IOAuthGrantRepository
             ExpiresAt = grant.ExpiresAt,
             LimitTo24Hours = grant.LimitTo24Hours,
             ApprovedByDeviceCode = grant.ApprovedByDeviceCode,
+            Resource = grant.Resource,
         };
         db.OAuthGrants.Add(entity);
         await SaveAsync(db, ct);
@@ -481,7 +482,7 @@ public class OAuthGrantRepository : IOAuthGrantRepository
 
     /// <inheritdoc/>
     public virtual async Task<OAuthGrantRecord?> MergeConsentAsync(
-        Guid grantId, IEnumerable<string> scopes, bool limitTo24Hours, bool approvedByDeviceCode, CancellationToken ct)
+        Guid grantId, IEnumerable<string> scopes, bool limitTo24Hours, bool approvedByDeviceCode, string? resource, CancellationToken ct)
     {
         var db = OwnUnit("A grant is held against its revocation until the caller's unit of work commits.").Context;
         var locks = db.Database.IsNpgsql();
@@ -505,8 +506,13 @@ public class OAuthGrantRepository : IOAuthGrantRepository
         if (entity is null || entity.RevokedAt is not null)
             return null;
 
+        var bound = string.Equals(entity.Resource, resource, StringComparison.Ordinal);
         Apply(entity, new OAuthGrantEdit(
-            null, entity.Scopes.Union(scopes).OrderBy(s => s).ToList(), limitTo24Hours, approvedByDeviceCode));
+            null,
+            (bound ? entity.Scopes.Union(scopes) : scopes.Distinct()).OrderBy(s => s).ToList(),
+            limitTo24Hours,
+            approvedByDeviceCode));
+        entity.Resource = resource;
         return ToRecord(entity);
     }
 
@@ -755,5 +761,6 @@ public class OAuthGrantRepository : IOAuthGrantRepository
             grant.ActivatedIp,
             grant.ActivatedUserAgent,
             grant.LimitTo24Hours,
-            grant.IsMigrated);
+            grant.IsMigrated,
+            grant.Resource);
 }

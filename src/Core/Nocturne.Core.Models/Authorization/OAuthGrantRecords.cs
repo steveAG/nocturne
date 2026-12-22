@@ -15,7 +15,8 @@ public sealed record NewOAuthGrant(
     DateTime? ExpiresAt,
     bool LimitTo24Hours,
     bool ApprovedByDeviceCode = false,
-    Guid? CreatedBySubjectId = null);
+    Guid? CreatedBySubjectId = null,
+    string? Resource = null);
 
 /// <summary>
 /// A credential the instance did not mint, taken on as a direct grant: a classic Nightscout
@@ -77,7 +78,8 @@ public sealed record OAuthGrantRecord(
     string? ActivatedIp,
     string? ActivatedUserAgent,
     bool LimitTo24Hours,
-    bool IsMigrated)
+    bool IsMigrated,
+    string? Resource = null)
 {
     public bool IsRevoked => RevokedAt.HasValue;
 

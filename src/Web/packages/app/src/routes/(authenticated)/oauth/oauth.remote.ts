@@ -114,6 +114,7 @@ const consentSchema = z.object({
   code_challenge: z.string().min(1),
   approved: z.string(),
   limit_to_24_hours: z.string().optional(),
+  resource: z.string().optional(),
 });
 
 /** Form handler for OAuth consent approval/denial Returns the redirect URL from the API response */
@@ -136,6 +137,9 @@ export const consentForm = form(consentSchema, async (data, issue) => {
   body.set("approved", data.approved);
   if (data.limit_to_24_hours) {
     body.set("limit_to_24_hours", data.limit_to_24_hours);
+  }
+  if (data.resource) {
+    body.set("resource", data.resource);
   }
 
   // Forward the client-facing host and scheme (tenant resolution, and the origins the API builds

@@ -131,6 +131,71 @@ public class OAuthAccessTokenHandlerTests
 
     private static string Segment(string text) => Base64UrlEncoder.Encode(text);
 
+    private static DefaultHttpContext RequestAt(string path, string token, TenantContext tenant)
+    {
+        var context = Request(token, tenant);
+        context.Request.Path = path;
+        context.Request.Host = new HostString("acme.example.test");
+        context.Request.Scheme = "https";
+        context.RequestServices = new ServiceCollection()
+            .AddSingleton<IOptions<Nocturne.API.Multitenancy.BaseDomainOptions>>(
+                Options.Create(new Nocturne.API.Multitenancy.BaseDomainOptions()))
+            .BuildServiceProvider();
+        return context;
+    }
+
+    private string MintMcpToken(string audience, Guid grantId) =>
+        _jwt.GenerateAccessToken(
+            new SubjectInfo { Id = _subjectId, Name = "Acme User" },
+            [], [], [Scope.GlucoseRead], null, false, _tenantId, null, false, grantId, audience);
+
+    [Fact]
+    public async Task A_token_for_the_mcp_resource_authenticates_on_the_mcp_endpoint_only()
+    {
+        var grantId = Guid.CreateVersion7();
+        _grantService
+            .Setup(g => g.IsGrantLiveAsync(grantId, _tenantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        var resource = "https://acme.example.test/mcp";
+        var token = MintMcpToken(resource, grantId);
+
+        var onMcp = await _handler.AuthenticateAsync(RequestAt("/mcp", token, Tenant()));
+        var onApi = await _handler.AuthenticateAsync(RequestAt("/api/v4/glucose", token, Tenant()));
+
+        onMcp.Succeeded.Should().BeTrue(onMcp.Error);
+        onMcp.AuthContext!.Audience.Should().Be(resource);
+        onApi.Succeeded.Should().BeFalse();
+        onApi.ShouldSkip.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_token_for_the_api_still_authenticates_on_the_mcp_endpoint_and_says_so()
+    {
+        var grantId = Guid.CreateVersion7();
+        _grantService
+            .Setup(g => g.IsGrantLiveAsync(grantId, _tenantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var result = await _handler.AuthenticateAsync(RequestAt("/mcp", MintGrantBoundToken(grantId), Tenant()));
+
+        result.Succeeded.Should().BeTrue(result.Error);
+        result.AuthContext!.Audience.Should().Be("nocturne-api");
+    }
+
+    [Fact]
+    public async Task A_token_for_another_sites_mcp_resource_is_refused_on_the_mcp_endpoint()
+    {
+        var grantId = Guid.CreateVersion7();
+        _grantService
+            .Setup(g => g.IsGrantLiveAsync(grantId, _tenantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        var token = MintMcpToken("https://other.example.test/mcp", grantId);
+
+        var result = await _handler.AuthenticateAsync(RequestAt("/mcp", token, Tenant()));
+
+        result.Succeeded.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("not.a.jwt")]
     [InlineData("!!!.@@@.###")]

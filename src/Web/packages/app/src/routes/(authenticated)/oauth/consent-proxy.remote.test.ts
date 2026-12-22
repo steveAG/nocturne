@@ -75,6 +75,30 @@ describe("the consent proxy", () => {
     expect(forwarded().get("X-Forwarded-Host")).toBe("dev.nocturne.example");
   });
 
+  it("sends the resource the authorize request named back with the decision, and none when it named none", async () => {
+    request = new Request("https://dev.nocturne.example/oauth/consent", {
+      headers: { host: "dev.nocturne.example" },
+    });
+    const send = async (data: Record<string, string>) => {
+      sent.length = 0;
+      try {
+        await (consentForm as unknown as Handler)(data, { client_id: (m) => m });
+      } catch {
+        // the redirect it throws is the success path
+      }
+      return new URLSearchParams(sent[0].init.body as string);
+    };
+
+    const withResource = await send({
+      ...approval,
+      resource: "https://dev.nocturne.example/mcp",
+    });
+    const without = await send(approval);
+
+    expect(withResource.get("resource")).toBe("https://dev.nocturne.example/mcp");
+    expect(without.has("resource")).toBe(false);
+  });
+
   it("forwards a scheme even for a request that carries a bare host and no scheme header", async () => {
     request = new Request("https://dev.nocturne.example/oauth/consent", {
       headers: { host: "dev.nocturne.example" },

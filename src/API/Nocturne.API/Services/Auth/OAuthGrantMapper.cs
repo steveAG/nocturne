@@ -29,6 +29,7 @@ internal static class OAuthGrantMapper
             IsRevoked = grant.IsRevoked,
             ExpiresAt = grant.ExpiresAt,
             LimitTo24Hours = grant.LimitTo24Hours,
+            Resource = grant.Resource,
         };
     }
 }

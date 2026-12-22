@@ -46,6 +46,7 @@ public sealed class GrantConsentService
     /// <param name="scopes">The scopes consented to.</param>
     /// <param name="limitTo24Hours">The latest consent sets whether tokens read only the last 24 hours.</param>
     /// <param name="approvedByDeviceCode">Whether a device-code approval is consenting. Once set it stays set.</param>
+    /// <param name="resource">The resource the grant's tokens are addressed to; null for the API. See <see cref="IOAuthGrantRepository.MergeConsentAsync"/>.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The consent as written; null when the subject holds no membership of the tenant, so nothing was written.</returns>
     public async Task<StagedGrantConsent?> StageAsync(
@@ -55,6 +56,7 @@ public sealed class GrantConsentService
         IEnumerable<string> scopes,
         bool limitTo24Hours = false,
         bool approvedByDeviceCode = false,
+        string? resource = null,
         CancellationToken ct = default)
     {
         var grants = new OAuthGrantRepository(unit);
@@ -66,7 +68,7 @@ public sealed class GrantConsentService
         if (existingGrant != null)
         {
             var updated = await grants.MergeConsentAsync(
-                existingGrant.Id, scopes, limitTo24Hours, approvedByDeviceCode, ct);
+                existingGrant.Id, scopes, limitTo24Hours, approvedByDeviceCode, resource, ct);
             if (updated != null)
             {
                 await unit.Context.SaveChangesAsync(ct);
@@ -85,7 +87,8 @@ public sealed class GrantConsentService
                 LegacySecretHash: null,
                 ExpiresAt: null,
                 limitTo24Hours,
-                approvedByDeviceCode),
+                approvedByDeviceCode,
+                Resource: resource),
             ct);
         await unit.Context.SaveChangesAsync(ct);
         var grant = await grants.GetAsync(grantId, ct)

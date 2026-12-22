@@ -29,6 +29,8 @@
   const oauthState = $derived(page.url.searchParams.get("state") ?? "");
   const codeChallenge = $derived(page.url.searchParams.get("code_challenge") ?? "");
   const existingScopes = $derived(page.url.searchParams.get("existing_scopes") ?? "");
+  /** The RFC 8707 resource the authorize request named; it goes back with the decision. */
+  const resource = $derived(page.url.searchParams.get("resource") ?? "");
 
   const missingParams = $derived(!clientId || !redirectUri || !scope || !codeChallenge);
 
@@ -275,6 +277,7 @@
               <input {...denyForm.fields.scope.as("hidden", scope)} />
               <input {...denyForm.fields.state.as("hidden", oauthState)} />
               <input {...denyForm.fields.code_challenge.as("hidden", codeChallenge)} />
+              <input {...denyForm.fields.resource.as("hidden", resource)} />
               <input {...denyForm.fields.approved.as("hidden", "false")} />
               <input
                 {...denyForm.fields.limit_to_24_hours.as(
@@ -300,6 +303,7 @@
               <input {...approveForm.fields.scope.as("hidden", scope)} />
               <input {...approveForm.fields.state.as("hidden", oauthState)} />
               <input {...approveForm.fields.code_challenge.as("hidden", codeChallenge)} />
+              <input {...approveForm.fields.resource.as("hidden", resource)} />
               <input {...approveForm.fields.approved.as("hidden", "true")} />
               <input
                 {...approveForm.fields.limit_to_24_hours.as(

@@ -9,7 +9,8 @@ public sealed record NewAuthorizationCode(
     string RedirectUri,
     string CodeChallenge,
     DateTime ExpiresAt,
-    bool LimitTo24Hours);
+    bool LimitTo24Hours,
+    string? Resource = null);
 
 /// <summary>A stored authorization code with the public <c>client_id</c> of its client.</summary>
 /// <param name="ClientId">Null when the client row is gone.</param>
@@ -23,7 +24,8 @@ public sealed record AuthorizationCodeRecord(
     string CodeChallenge,
     DateTime ExpiresAt,
     DateTime? RedeemedAt,
-    bool LimitTo24Hours);
+    bool LimitTo24Hours,
+    string? Resource = null);
 
 /// <summary>An OAuth refresh token to store under a grant, hashed by the caller.</summary>
 public sealed record NewOAuthRefreshToken(Guid TenantId, Guid GrantId, string TokenHash, DateTime ExpiresAt);
@@ -57,7 +59,8 @@ public sealed record OAuthRefreshTokenGrant(
     string? ClientId,
     bool LimitTo24Hours,
     bool IsRevoked,
-    DateTime? ExpiresAt);
+    DateTime? ExpiresAt,
+    string? Resource = null);
 
 /// <summary>A device code to store, hashed by the caller, with its user code already normalized.</summary>
 public sealed record NewDeviceCode(

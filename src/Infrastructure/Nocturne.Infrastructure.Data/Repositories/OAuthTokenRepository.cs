@@ -62,6 +62,7 @@ public class OAuthTokenRepository : IOAuthTokenRepository
             CodeChallenge = code.CodeChallenge,
             ExpiresAt = code.ExpiresAt,
             LimitTo24Hours = code.LimitTo24Hours,
+            Resource = code.Resource,
         });
         await SaveAsync(db, ct);
     }
@@ -94,7 +95,8 @@ public class OAuthTokenRepository : IOAuthTokenRepository
             code.CodeChallenge,
             code.ExpiresAt,
             code.RedeemedAt,
-            code.LimitTo24Hours);
+            code.LimitTo24Hours,
+            code.Resource);
     }
 
     /// <inheritdoc/>
@@ -353,7 +355,8 @@ public class OAuthTokenRepository : IOAuthTokenRepository
                 token.Grant.Client?.ClientId,
                 token.Grant.LimitTo24Hours,
                 token.Grant.IsRevoked,
-                token.Grant.ExpiresAt));
+                token.Grant.ExpiresAt,
+                token.Grant.Resource));
 
     private static DeviceCodeRecord? ToRecord(OAuthDeviceCodeEntity? code) =>
         code is null ? null : new DeviceCodeRecord(

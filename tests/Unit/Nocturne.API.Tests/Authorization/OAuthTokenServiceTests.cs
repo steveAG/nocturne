@@ -82,7 +82,8 @@ public class OAuthTokenServiceTests : IDisposable
                 It.IsAny<Guid?>(),
                 It.IsAny<TimeSpan?>(),
                 It.IsAny<bool>(),
-                It.IsAny<Guid?>()))
+                It.IsAny<Guid?>(),
+                It.IsAny<string?>()))
             .Returns(TestAccessToken);
         _mockJwtService.Setup(j => j.GetAccessTokenLifetime())
             .Returns(TimeSpan.FromHours(1));
@@ -102,8 +103,9 @@ public class OAuthTokenServiceTests : IDisposable
                 It.IsAny<Guid>(),
                 It.IsAny<IEnumerable<string>>(),
                 It.IsAny<bool>(),
+                It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid clientEntityId, Guid subjectId, IEnumerable<string> scopes, bool limitTo24Hours, CancellationToken _) =>
+            .ReturnsAsync((Guid clientEntityId, Guid subjectId, IEnumerable<string> scopes, bool limitTo24Hours, string? resource, CancellationToken _) =>
                 new OAuthGrantInfo
                 {
                     LimitTo24Hours = limitTo24Hours,
@@ -141,7 +143,8 @@ public class OAuthTokenServiceTests : IDisposable
             It.IsAny<Guid?>(),
             It.IsAny<TimeSpan?>(),
             It.IsAny<bool>(),
-            It.IsAny<Guid?>()), times);
+            It.IsAny<Guid?>(),
+            It.IsAny<string?>()), times);
 
     private NocturneDbContext CreateDbContext() => _db.CreateContext();
 
@@ -332,6 +335,7 @@ public class OAuthTokenServiceTests : IDisposable
             _testSubjectId,
             It.IsAny<IEnumerable<string>>(),
             It.IsAny<bool>(),
+            It.IsAny<string?>(),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 

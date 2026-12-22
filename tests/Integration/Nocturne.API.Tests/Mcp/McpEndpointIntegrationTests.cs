@@ -13,8 +13,9 @@ namespace Nocturne.API.Tests.Integration.Mcp;
 
 /// <summary>
 /// <c>/mcp</c> end to end: a refused request says where to sign in, the protected resource
-/// document names the site, the tools a token covers are the tools it sees and may call, a token
-/// reads only its own site, and the tools return what the site holds.
+/// document names the site, only an OAuth token issued for the site's MCP resource is admitted, the
+/// tools a token covers are the tools it sees and may call, a token reads only its own site, and the
+/// tools return what the site holds.
 /// </summary>
 [Collection(ApiIntegrationShards.Five)]
 [Trait("Category", "Integration")]
@@ -31,6 +32,8 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
     private string _tokenB = null!;
     private string _glucoseOnlyTokenA = null!;
     private string _noToolScopeTokenA = null!;
+    private string _apiTokenA = null!;
+    private string _resourceA = null!;
 
     public McpEndpointIntegrationTests(ApiIntegrationTestFixture fixture, ITestOutputHelper output)
         : base(fixture, output) { }
@@ -60,18 +63,31 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
         _sessionA = await AuthTestHelpers.IssueSessionTokenAsync(Fixture, subjectA);
         _sessionB = await AuthTestHelpers.IssueSessionTokenAsync(Fixture, subjectB);
 
-        _tokenA = await OAuthTokenAsync(_slugA, _sessionA, AllToolScopes);
-        _tokenB = await OAuthTokenAsync(_slugB, _sessionB, AllToolScopes);
-        _glucoseOnlyTokenA = await OAuthTokenAsync(_slugA, _sessionA, "glucose.read");
-        _noToolScopeTokenA = await OAuthTokenAsync(_slugA, _sessionA, "food.read");
+        _resourceA = await ResourceAsync(_slugA);
+        _tokenA = await OAuthTokenAsync(_slugA, _sessionA, AllToolScopes, await ResourceAsync(_slugA));
+        _tokenB = await OAuthTokenAsync(_slugB, _sessionB, AllToolScopes, await ResourceAsync(_slugB));
+        _glucoseOnlyTokenA = await OAuthTokenAsync(_slugA, _sessionA, "glucose.read", _resourceA);
+        _noToolScopeTokenA = await OAuthTokenAsync(_slugA, _sessionA, "food.read", _resourceA);
+        _apiTokenA = await OAuthTokenAsync(_slugA, _sessionA, AllToolScopes, resource: null);
     }
 
-    private async Task<string> OAuthTokenAsync(string slug, string session, string scope)
+    private async Task<string> OAuthTokenAsync(string slug, string session, string scope, string? resource)
     {
         using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, slug, _baseDomain, session);
         var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(signedIn, scope: scope);
-        return (await AuthTestHelpers.ExecutePkceFlowAsync(signedIn, clientId, scope: scope)).AccessToken;
+        return (await AuthTestHelpers.ExecutePkceFlowAsync(signedIn, clientId, scope: scope, resource: resource)).AccessToken;
     }
+
+    /// <summary>The identifier of the site's MCP resource, as its protected resource metadata names it.</summary>
+    private async Task<string> ResourceAsync(string slug)
+    {
+        using var client = On(slug);
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/.well-known/oauth-protected-resource/mcp"));
+        return document.RootElement.GetProperty("resource").GetString()!;
+    }
+
+    private static string Audience(string token) =>
+        new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(token).Audiences.Single();
 
     private HttpClient On(string slug, string? token = null)
     {
@@ -242,11 +258,122 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
     }
 
     [Fact]
-    public async Task A_session_token_with_no_oauth_grant_still_authenticates_by_header_only()
+    public async Task A_session_token_is_refused_with_the_resource_it_must_be_issued_for()
     {
         using var client = On(_slugA, _sessionA);
 
-        (await ToolNamesAsync(client)).Should().HaveCount(6);
+        var response = await RpcAsync(client, "tools/list");
+
+        await AssertWrongCredentialAsync(response);
+    }
+
+    [Fact]
+    public async Task An_oauth_token_issued_for_the_api_is_refused()
+    {
+        using var client = On(_slugA, _apiTokenA);
+
+        var response = await RpcAsync(client, "tools/list");
+
+        await AssertWrongCredentialAsync(response);
+    }
+
+    [Fact]
+    public async Task A_session_cookie_is_refused_whether_or_not_a_bearer_comes_with_it()
+    {
+        foreach (var bearer in new[] { null, "junk", _tokenA })
+        {
+            using var client = On(_slugA, bearer);
+            client.DefaultRequestHeaders.Add("Cookie", $".Nocturne.AccessToken={_sessionA}");
+
+            var response = await RpcAsync(client, "tools/list");
+
+            await AssertWrongCredentialAsync(response);
+        }
+    }
+
+    private async Task AssertWrongCredentialAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden, await response.Content.ReadAsStringAsync());
+        var challenge = response.Headers.WwwAuthenticate.Single();
+        challenge.Parameter.Should().Contain(_resourceA);
+        challenge.Parameter.Should().Contain("resource_metadata=\"");
+    }
+
+    [Fact]
+    public async Task A_token_issued_for_the_mcp_resource_carries_it_as_audience_and_is_refused_by_the_api()
+    {
+        Audience(_tokenA).Should().Be(_resourceA);
+        Audience(_apiTokenA).Should().NotBe(_resourceA);
+
+        using var client = On(_slugA, _tokenA);
+        foreach (var path in new[] { "/api/v4/glucose", "/api/v1/entries" })
+        {
+            (await client.GetAsync(path)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, path);
+        }
+    }
+
+    [Fact]
+    public async Task A_refreshed_token_keeps_the_mcp_audience_and_the_read_scopes()
+    {
+        using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
+        var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(signedIn, scope: AllToolScopes);
+        var flow = await AuthTestHelpers.ExecutePkceFlowAsync(signedIn, clientId, scope: AllToolScopes, resource: _resourceA);
+
+        var refreshed = await signedIn.PostAsync("/api/oauth/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = flow.RefreshToken!,
+            ["client_id"] = clientId,
+        }));
+
+        refreshed.EnsureSuccessStatusCode();
+        var body = await refreshed.Content.ReadFromJsonAsync<JsonElement>();
+        Audience(body.GetProperty("access_token").GetString()!).Should().Be(_resourceA);
+        body.GetProperty("scope").GetString()!.Split(' ').Should().BeEquivalentTo(AllToolScopes.Split(' '));
+    }
+
+    [Fact]
+    public async Task A_consent_for_the_mcp_resource_is_read_only_and_a_write_only_request_is_refused()
+    {
+        using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
+        var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(signedIn, scope: "glucose.readwrite glucose.read");
+
+        var mixed = await AuthTestHelpers.ExecutePkceFlowAsync(
+            signedIn, clientId, scope: "glucose.readwrite glucose.read", resource: _resourceA);
+        mixed.Scope!.Split(' ').Should().BeEquivalentTo("glucose.read");
+
+        var writeOnly = await ConsentAsync(signedIn, clientId, "treatments.readwrite", _resourceA);
+        writeOnly.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await writeOnly.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Be("invalid_scope");
+    }
+
+    [Fact]
+    public async Task A_consent_for_another_resource_is_refused()
+    {
+        using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
+        var clientId = await AuthTestHelpers.RegisterOAuthClientAsync(signedIn, scope: "glucose.read");
+
+        var response = await ConsentAsync(signedIn, clientId, "glucose.read", "https://evil.example");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Be("invalid_target");
+    }
+
+    private static async Task<HttpResponseMessage> ConsentAsync(HttpClient signedIn, string clientId, string scope, string resource)
+    {
+        using var noRedirect = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = signedIn.BaseAddress };
+        foreach (var header in signedIn.DefaultRequestHeaders)
+            noRedirect.DefaultRequestHeaders.TryAddWithoutValidation(header.Key, header.Value);
+
+        return await noRedirect.PostAsync("/api/oauth/authorize", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = clientId,
+            ["redirect_uri"] = "http://localhost:9999/callback",
+            ["scope"] = scope,
+            ["code_challenge"] = AuthTestHelpers.GeneratePkceChallenge().CodeChallenge,
+            ["approved"] = "true",
+            ["resource"] = resource,
+        }));
     }
 
     [Fact]

@@ -2,7 +2,10 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Moq;
+using Nocturne.API.Multitenancy;
 using Nocturne.API.Controllers.Authentication;
 using Nocturne.API.Extensions;
 using Nocturne.API.Models.OAuth;
@@ -41,6 +44,11 @@ public class OAuthControllerConsentTests
     /// <summary>The history limit the controller handed the token service, captured on issue.</summary>
     private bool? _issuedLimitTo24Hours;
 
+    /// <summary>The resource the controller handed the token service, captured on issue.</summary>
+    private string? _issuedResource;
+
+    private const string McpResourceAddress = "https://acme.example.test/mcp";
+
     public OAuthControllerConsentTests()
     {
         _clientService
@@ -62,13 +70,14 @@ public class OAuthControllerConsentTests
         _tokenService
             .Setup(s => s.GenerateAuthorizationCodeAsync(
                 It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<IEnumerable<string>>(),
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(),
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()))
-            .Callback<Guid, Guid, IEnumerable<string>, string, string, bool, CancellationToken>(
-                (_, _, scopes, _, _, limitTo24Hours, _) =>
+            .Callback<Guid, Guid, IEnumerable<string>, string, string, bool, string?, CancellationToken>(
+                (_, _, scopes, _, _, limitTo24Hours, resource, _) =>
                 {
                     _issuedScopes.AddRange(scopes);
                     _issuedLimitTo24Hours = limitTo24Hours;
+                    _issuedResource = resource;
                 })
             .ReturnsAsync("the-code");
     }
@@ -80,6 +89,11 @@ public class OAuthControllerConsentTests
     private OAuthController CreateController(params string[] approverScopes)
     {
         var httpContext = new DefaultHttpContext();
+        httpContext.Request.Scheme = "https";
+        httpContext.Request.Host = new HostString("acme.example.test");
+        httpContext.RequestServices = new ServiceCollection()
+            .AddSingleton<IOptions<BaseDomainOptions>>(Options.Create(new BaseDomainOptions()))
+            .BuildServiceProvider();
         httpContext.Items["AuthContext"] = new AuthContext
         {
             IsAuthenticated = true,
@@ -105,8 +119,9 @@ public class OAuthControllerConsentTests
     }
 
     private static ConsentApprovalRequest Consent(
-        bool approved, string redirectUri, string scope = Scope.GlucoseRead) => new()
+        bool approved, string redirectUri, string scope = Scope.GlucoseRead, string? resource = null) => new()
     {
+        Resource = resource,
         ClientId = ClientId,
         RedirectUri = redirectUri,
         Scope = scope,
@@ -155,6 +170,49 @@ public class OAuthControllerConsentTests
     }
 
     [Fact]
+    public async Task Approving_for_the_mcp_resource_binds_the_code_to_it_and_keeps_the_read_scopes()
+    {
+        var result = await CreateController().ApproveConsent(Consent(
+            true, RegisteredRedirectUri, $"{Scope.GlucoseRead} {Scope.TreatmentsReadWrite} {Scope.ReportsRead}", McpResourceAddress));
+
+        result.Should().BeOfType<RedirectResult>();
+        _issuedResource.Should().Be(McpResourceAddress);
+        _issuedScopes.Should().BeEquivalentTo([Scope.GlucoseRead, Scope.ReportsRead]);
+    }
+
+    [Fact]
+    public async Task Approving_only_writes_for_the_mcp_resource_is_refused_as_an_invalid_scope()
+    {
+        var result = await CreateController().ApproveConsent(Consent(
+            true, RegisteredRedirectUri, Scope.TreatmentsReadWrite, McpResourceAddress));
+
+        result.Should().BeOfType<BadRequestObjectResult>()
+            .Which.Value.Should().BeOfType<OAuthError>().Which.Error.Should().Be("invalid_scope");
+        _issuedScopes.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("https://evil.example")]
+    [InlineData("https://elsewhere.example.test/mcp")]
+    public async Task Approving_for_a_resource_that_is_not_this_site_is_refused_and_issues_nothing(string resource)
+    {
+        var result = await CreateController().ApproveConsent(Consent(
+            true, RegisteredRedirectUri, Scope.GlucoseRead, resource));
+
+        result.Should().BeOfType<BadRequestObjectResult>()
+            .Which.Value.Should().BeOfType<OAuthError>().Which.Error.Should().Be("invalid_target");
+        _issuedScopes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Approving_with_no_resource_binds_the_code_to_nothing()
+    {
+        await CreateController().ApproveConsent(Consent(true, RegisteredRedirectUri));
+
+        _issuedResource.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Approving_full_access_issues_only_what_the_approver_holds()
     {
         // A user cannot delegate more than they hold. Approving a consent screen that asked
@@ -197,7 +255,7 @@ public class OAuthControllerConsentTests
         _tokenService.Verify(
             s => s.GenerateAuthorizationCodeAsync(
                 It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<IEnumerable<string>>(),
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(),
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
