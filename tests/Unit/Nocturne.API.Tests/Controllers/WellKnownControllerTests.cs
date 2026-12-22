@@ -255,6 +255,35 @@ public sealed class WellKnownControllerTests
             );
     }
 
+    /// <summary>
+    /// RFC 8414 section 3.3: the issuer is the identifier the metadata URL was built from, and a
+    /// client that discovers the server from a resource's <c>authorization_servers</c> compares the
+    /// two (the MCP TypeScript SDK from 2.2.0 rejects a document whose issuer differs). It is not the
+    /// <c>iss</c> claim of an access token.
+    /// </summary>
+    [Theory]
+    [InlineData("/.well-known/openid-configuration")]
+    [InlineData("/.well-known/oauth-authorization-server")]
+    public async Task Issuer_is_the_origin_of_the_site_the_document_was_read_from(
+        string discoveryPath
+    )
+    {
+        using var client = _multiSite.CreateClientOn($"{SiteSlug}.{BaseDomain}");
+        using var site = await GetDiscoveryDocumentAsync(client, discoveryPath);
+        using var other = await GetDiscoveryDocumentAsync(
+            client,
+            discoveryPath,
+            forwardedHost: $"{OtherSiteSlug}.{BaseDomain}"
+        );
+
+        site.RootElement.GetProperty("issuer").GetString().Should().Be($"https://{SiteSlug}.{BaseDomain}");
+        other
+            .RootElement.GetProperty("issuer")
+            .GetString()
+            .Should()
+            .Be($"https://{OtherSiteSlug}.{BaseDomain}", "each site is its own authorization server");
+    }
+
     [Theory]
     [InlineData("/.well-known/openid-configuration")]
     [InlineData("/.well-known/oauth-authorization-server")]

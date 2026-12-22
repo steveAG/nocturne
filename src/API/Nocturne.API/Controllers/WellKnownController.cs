@@ -28,7 +28,9 @@ namespace Nocturne.API.Controllers;
 /// </list>
 ///
 /// The endpoints are <see cref="AllowAnonymousAttribute"/> and are consumed by OAuth clients during
-/// the dynamic discovery phase. The issuer URL and signing key are derived from <see cref="JwtOptions"/>.
+/// the dynamic discovery phase. The issuer is the origin of the site a request resolved to, as RFC 8414
+/// section 3.3 requires of the authorization server a resource names, and is not the <c>iss</c> claim of an
+/// access token (<see cref="JwtOptions.Issuer"/>).
 /// </remarks>
 /// <seealso cref="JwtOptions"/>
 [ApiController]
@@ -39,18 +41,13 @@ namespace Nocturne.API.Controllers;
 [AllowAnonymous]
 public class WellKnownController : ControllerBase
 {
-    private readonly JwtOptions _jwtOptions;
     private readonly BaseDomainOptions _baseDomain;
 
     /// <summary>
     /// Creates a new instance of WellKnownController
     /// </summary>
-    public WellKnownController(
-        IOptions<JwtOptions> jwtOptions,
-        IOptions<BaseDomainOptions> baseDomainOptions
-    )
+    public WellKnownController(IOptions<BaseDomainOptions> baseDomainOptions)
     {
-        _jwtOptions = jwtOptions.Value;
         _baseDomain = baseDomainOptions.Value;
     }
 
@@ -123,7 +120,7 @@ public class WellKnownController : ControllerBase
         return Ok(
             new OpenIdConfiguration
             {
-                Issuer = _jwtOptions.Issuer,
+                Issuer = baseUrl,
                 AuthorizationEndpoint = $"{baseUrl}{EndpointPaths.Authorization}",
                 TokenEndpoint = $"{baseUrl}{EndpointPaths.Token}",
                 DeviceAuthorizationEndpoint = $"{baseUrl}{EndpointPaths.DeviceAuthorization}",
@@ -186,7 +183,7 @@ public class WellKnownController : ControllerBase
         return Ok(
             new OAuthAuthorizationServerMetadata
             {
-                Issuer = _jwtOptions.Issuer,
+                Issuer = baseUrl,
                 AuthorizationEndpoint = $"{baseUrl}{EndpointPaths.Authorization}",
                 TokenEndpoint = $"{baseUrl}{EndpointPaths.Token}",
                 DeviceAuthorizationEndpoint = $"{baseUrl}{EndpointPaths.DeviceAuthorization}",
