@@ -259,15 +259,12 @@ public sealed class WellKnownControllerTests
     /// RFC 8414 section 3.3: the issuer is the identifier the metadata URL was built from, and a
     /// client that discovers the server from a resource's <c>authorization_servers</c> compares the
     /// two (the MCP TypeScript SDK from 2.2.0 rejects a document whose issuer differs). It is not the
-    /// <c>iss</c> claim of an access token.
+    /// <c>iss</c> claim of an access token. The OpenID configuration keeps the configured issuer.
     /// </summary>
-    [Theory]
-    [InlineData("/.well-known/openid-configuration")]
-    [InlineData("/.well-known/oauth-authorization-server")]
-    public async Task Issuer_is_the_origin_of_the_site_the_document_was_read_from(
-        string discoveryPath
-    )
+    [Fact]
+    public async Task Issuer_of_the_oauth_metadata_is_the_origin_of_the_site_the_document_was_read_from()
     {
+        const string discoveryPath = "/.well-known/oauth-authorization-server";
         using var client = _multiSite.CreateClientOn($"{SiteSlug}.{BaseDomain}");
         using var site = await GetDiscoveryDocumentAsync(client, discoveryPath);
         using var other = await GetDiscoveryDocumentAsync(
@@ -282,6 +279,22 @@ public sealed class WellKnownControllerTests
             .GetString()
             .Should()
             .Be($"https://{OtherSiteSlug}.{BaseDomain}", "each site is its own authorization server");
+    }
+
+    /// <summary>
+    /// The OpenID configuration keeps the configured issuer, the value an id_token's <c>iss</c> must
+    /// equal. This server issues no id_tokens, and clients read the OAuth metadata first.
+    /// </summary>
+    [Fact]
+    public async Task Issuer_of_the_openid_configuration_is_the_configured_issuer_not_the_site_origin()
+    {
+        using var client = _multiSite.CreateClientOn($"{SiteSlug}.{BaseDomain}");
+        using var openId = await GetDiscoveryDocumentAsync(client, "/.well-known/openid-configuration");
+
+        var issuer = openId.RootElement.GetProperty("issuer").GetString();
+
+        issuer.Should().NotBe($"https://{SiteSlug}.{BaseDomain}");
+        issuer.Should().NotBeNullOrEmpty();
     }
 
     [Theory]
@@ -508,7 +521,9 @@ public sealed class WellKnownControllerTests
                 member => member.Value.GetRawText()
             );
 
-            foreach (var member in oauth.RootElement.EnumerateObject())
+            // The issuers differ on purpose: the OAuth metadata names the address it is read from
+            // (RFC 8414 section 3.3), the OpenID configuration the id_token issuer.
+            foreach (var member in oauth.RootElement.EnumerateObject().Where(m => m.Name != "issuer"))
             {
                 openIdMembers
                     .Should()
