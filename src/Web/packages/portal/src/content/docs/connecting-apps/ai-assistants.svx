@@ -47,6 +47,9 @@ profile or a setting.
 5. Sign in to Nocturne if it asks you to. Read the list of scopes on the consent screen, remove
    the ones you do not want to give, and choose **Approve**.
 
+The consent screen tells you that an assistant sends the data it receives to its provider. Approve
+only if you are happy for that provider to see what the assistant reads.
+
 Claude registers itself with your site and keeps no password. On a team or enterprise plan, an
 owner adds the connector once for the organization, and each person then signs in to Nocturne
 with their own account.
@@ -74,6 +77,15 @@ a next page if an answer is cut short. Glucose values are in mg/dL and mmol/L.
 A token is limited to your role on the site. A person who can read only some of the data on a
 site cannot read the rest through an assistant.
 
+An assistant gets read scopes only, even if it asks for more. The token it receives works on the
+`/mcp` address and nowhere else on your site, so it cannot be used with the Nocturne API or in a
+browser. Nothing you sign in with, such as a session or an API token, works on `/mcp` either: the
+address accepts only the token issued for it.
+
+If you turned on read access logging in **Settings**, **Audit**, each tool call adds one row to
+that record, with the tool name and the arguments the tool declares. A site allows 120 requests a
+minute to `/mcp` from one address, and answers `429` with a `Retry-After` header after that.
+
 ## Stop an assistant from reading your data
 
 Remove the connector in the assistant, or revoke it under Connectors & apps in your Nocturne settings, where it is
@@ -91,5 +103,15 @@ The server uses the Streamable HTTP transport and keeps no session. It follows t
   gives the endpoints for dynamic client registration, authorization and tokens. The flow is the one
   in [Connecting your app](/docs/connecting-apps): authorization code with PKCE.
 - A client may send the `resource` parameter
-  ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707)) with the authorization and token
-  requests. Nocturne accepts the address of the site and refuses another with `invalid_target`.
+  ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707)) with the authorization request.
+  Nocturne accepts the address of the site and refuses another with `invalid_target`. When the
+  resource is `https://your-site.example.com/mcp`, the grant keeps read scopes only (a request with
+  none is refused with `invalid_scope`), and every access token minted from it, a refresh
+  included, has that address as its `aud`. `/mcp` accepts only such a token, and every other
+  address of the site refuses it.
+- A session token, an API token or a token issued without that resource gets `403` on `/mcp`, with
+  a `WWW-Authenticate` header that names the resource.
+- The authorization response carries the `iss` parameter
+  ([RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207)), and the server metadata sets
+  `authorization_response_iss_parameter_supported`. The `issuer` in the metadata is the address of
+  the site.
