@@ -67,6 +67,7 @@ public class OAuthController : ControllerBase
     private readonly ISubjectService _subjectService;
     private readonly IJwtService _jwtService;
     private readonly IOAuthTokenRevocationCache _revocationCache;
+    private readonly IOAuthRedirectPolicy _redirectPolicy;
     private readonly ILogger<OAuthController> _logger;
 
     /// <summary>
@@ -80,6 +81,7 @@ public class OAuthController : ControllerBase
         ISubjectService subjectService,
         IJwtService jwtService,
         IOAuthTokenRevocationCache revocationCache,
+        IOAuthRedirectPolicy redirectPolicy,
         ILogger<OAuthController> logger
     )
     {
@@ -90,6 +92,7 @@ public class OAuthController : ControllerBase
         _subjectService = subjectService;
         _jwtService = jwtService;
         _revocationCache = revocationCache;
+        _redirectPolicy = redirectPolicy;
         _logger = logger;
     }
 
@@ -201,6 +204,12 @@ public class OAuthController : ControllerBase
                 Error = "invalid_request",
                 ErrorDescription = "Invalid redirect_uri for this client.",
             });
+        }
+
+        // Before every redirect below, the sign-in redirect included.
+        if (await RefuseRedirectNotAllowedAsync(client, redirect_uri, resource) is { } refusal)
+        {
+            return refusal;
         }
 
         // Check if user is authenticated
@@ -332,6 +341,11 @@ public class OAuthController : ControllerBase
         if (!McpResource.IsAcceptedIndicator(request.Resource, HttpContext))
         {
             return BadRequest(InvalidTarget());
+        }
+
+        if (await RefuseRedirectNotAllowedAsync(client, request.RedirectUri, request.Resource) is { } refusal)
+        {
+            return refusal;
         }
 
         // If user denied
@@ -826,6 +840,37 @@ public class OAuthController : ControllerBase
         Error = "invalid_target",
         ErrorDescription = "The resource is not one this server issues tokens for.",
     };
+
+    /// <summary>
+    /// The answer to a redirect address the site does not allow, or null when it is allowed. Such an
+    /// address is never redirected to, with an error or otherwise.
+    /// </summary>
+    private async Task<ActionResult?> RefuseRedirectNotAllowedAsync(
+        OAuthClientInfo client, string redirectUri, string? resource)
+    {
+        var allowed = await _redirectPolicy.AllowsAsync(
+            client,
+            redirectUri,
+            McpResource.BoundAudience(resource, HttpContext) is not null,
+            HttpContext.PublicSiteOrigin(),
+            HttpContext.RequestAborted);
+        if (allowed)
+        {
+            return null;
+        }
+
+        _logger.LogWarning(
+            "Refused a redirect address the site does not allow: client {ClientId}, {RedirectUri}",
+            LogText.Sanitize(client.ClientId),
+            LogText.Sanitize(redirectUri));
+        return BadRequest(new OAuthError
+        {
+            Error = "invalid_request",
+            ErrorDescription =
+                $"The redirect address '{LogText.Quote(redirectUri)}' is not allowed on this site. "
+                + "An administrator can allow it in the site's settings.",
+        });
+    }
 
     /// <summary>
     /// Redirects to the client's registered <paramref name="redirectUri"/> with an OAuth error.

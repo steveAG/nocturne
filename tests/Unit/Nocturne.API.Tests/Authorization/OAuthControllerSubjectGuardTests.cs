@@ -1,7 +1,12 @@
+using Nocturne.API.Services.Auth;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Nocturne.API.Extensions;
+using Nocturne.API.Multitenancy;
 using Moq;
 using Nocturne.API.Controllers.Authentication;
 using Nocturne.API.Middleware;
@@ -270,7 +275,12 @@ public class OAuthControllerSubjectGuardTests
 
     private OAuthController CreateController(AuthContext? authContext)
     {
-        var httpContext = new DefaultHttpContext();
+        var httpContext = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection()
+                .AddSingleton<IOptions<BaseDomainOptions>>(Options.Create(new BaseDomainOptions()))
+                .BuildServiceProvider(),
+        };
         if (authContext != null)
         {
             httpContext.Items["AuthContext"] = authContext;
@@ -284,6 +294,7 @@ public class OAuthControllerSubjectGuardTests
             Mock.Of<ISubjectService>(),
             Mock.Of<IJwtService>(),
             Mock.Of<IOAuthTokenRevocationCache>(),
+            AllowingRedirectPolicy.Instance,
             NullLogger<OAuthController>.Instance
         )
         {

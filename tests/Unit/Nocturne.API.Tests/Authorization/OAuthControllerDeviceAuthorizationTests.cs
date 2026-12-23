@@ -1,3 +1,4 @@
+using Nocturne.API.Services.Auth;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -48,6 +49,7 @@ public class OAuthControllerDeviceAuthorizationTests
             Mock.Of<ISubjectService>(),
             Mock.Of<IJwtService>(),
             Mock.Of<IOAuthTokenRevocationCache>(),
+            Mock.Of<IOAuthRedirectPolicy>(),
             NullLogger<OAuthController>.Instance
         )
         {

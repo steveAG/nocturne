@@ -107,6 +107,8 @@ public class DemoSubjectGatedEndpointsTests
         { typeof(GlucoseProcessingSettingsController), nameof(GlucoseProcessingSettingsController.SetPreference) },
         { typeof(GlucoseProcessingSettingsController), nameof(GlucoseProcessingSettingsController.SetSourceDefaults) },
         { typeof(ExerciseAdjustmentsController), nameof(ExerciseAdjustmentsController.SaveExerciseAdjustments) },
+        // Who may receive access to the demo would follow every later visitor.
+        { typeof(TenantSettingsController), nameof(TenantSettingsController.SetOAuthRedirects) },
         { typeof(PasskeyController), nameof(PasskeyController.CompleteOnboarding) },
 
         // Completing the CareLink flow writes the signed-in Medtronic username and country into

@@ -105,6 +105,7 @@ public class GuestLinkGrantListingTests : IDisposable
             Mock.Of<ISubjectService>(),
             Mock.Of<IJwtService>(),
             Mock.Of<IOAuthTokenRevocationCache>(),
+            Mock.Of<IOAuthRedirectPolicy>(),
             NullLogger<OAuthController>.Instance
         )
         {

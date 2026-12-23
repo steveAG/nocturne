@@ -723,6 +723,7 @@ public static class ServiceRegistrationExtensions
 
         // OAuth services
         services.AddScoped<IOAuthClientService, OAuthClientService>();
+        services.AddScoped<IOAuthRedirectPolicy, OAuthRedirectPolicy>();
         services.AddSingleton<RedirectUriValidator>();
         services.AddScoped<IOAuthGrantService, OAuthGrantService>();
         services.AddScoped<IJwtCredentialValidator, JwtCredentialValidator>();

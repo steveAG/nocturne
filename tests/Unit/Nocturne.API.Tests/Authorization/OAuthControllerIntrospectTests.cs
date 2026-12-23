@@ -1,3 +1,4 @@
+using Nocturne.API.Services.Auth;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -70,6 +71,7 @@ public class OAuthControllerIntrospectTests
             Mock.Of<ISubjectService>(),
             _jwtService.Object,
             _revocationCache.Object,
+            Mock.Of<IOAuthRedirectPolicy>(),
             NullLogger<OAuthController>.Instance
         )
         {

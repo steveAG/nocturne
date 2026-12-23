@@ -64,6 +64,10 @@ public partial class McpEndpointIntegrationTests : ApiIntegrationTestBase
         _sessionA = await AuthTestHelpers.IssueSessionTokenAsync(Fixture, subjectA);
         _sessionB = await AuthTestHelpers.IssueSessionTokenAsync(Fixture, subjectB);
 
+        // The clients here redirect to a loopback address, which a site refuses until it says otherwise.
+        await SetRedirectsAsync(_slugA, _sessionA, loopback: true);
+        await SetRedirectsAsync(_slugB, _sessionB, loopback: true);
+
         _resourceA = await ResourceAsync(_slugA);
         _tokenA = await OAuthTokenAsync(_slugA, _sessionA, AllToolScopes, await ResourceAsync(_slugA));
         _tokenB = await OAuthTokenAsync(_slugB, _sessionB, AllToolScopes, await ResourceAsync(_slugB));

@@ -218,10 +218,15 @@ public sealed class ScalarAuthProvider
             ? resolved.CanonicalHost
             : $"{resolved.CanonicalHost}:{basePort}";
 
-        // Trailing slash: Scalar answers /scalar with a redirect to scalar/ that drops the query,
-        // and with it the code and state its popup is waiting to read.
-        return $"{scheme}://{authority}/scalar/";
+        return RedirectUriFor($"{scheme}://{authority}");
     }
+
+    /// <summary>The reference's redirect URI on the site at <paramref name="origin"/>.</summary>
+    /// <remarks>
+    /// Trailing slash: Scalar answers /scalar with a redirect to scalar/ that drops the query, and
+    /// with it the code and state its popup is waiting to read.
+    /// </remarks>
+    public static string RedirectUriFor(string origin) => $"{origin}/scalar/";
 
     /// <summary>
     /// Resolves the tenant whose host the docs were opened on, or <see langword="null"/>

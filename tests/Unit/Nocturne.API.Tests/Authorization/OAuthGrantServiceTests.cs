@@ -484,6 +484,7 @@ public class OAuthGrantServiceTests : IDisposable
             Mock.Of<ISubjectService>(),
             Mock.Of<IJwtService>(),
             Mock.Of<IOAuthTokenRevocationCache>(),
+            Mock.Of<IOAuthRedirectPolicy>(),
             NullLogger<OAuthController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext },

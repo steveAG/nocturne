@@ -66,6 +66,12 @@ public class RedirectUriValidator
     /// <summary>Whether <paramref name="uri"/> is an http address of the device itself (RFC 8252 Section 7.3).</summary>
     public bool IsLoopback(string uri) => ClassifyText(uri) == UriClass.Loopback;
 
+    /// <summary>
+    /// Whether <paramref name="uri"/> hands the code to an app on the person's device rather than to
+    /// a web server: an app's own scheme or a loopback address.
+    /// </summary>
+    public bool IsNativeApp(string uri) => ClassifyText(uri) is UriClass.CustomScheme or UriClass.Loopback;
+
     /// <summary>Whether <paramref name="uri"/> is an https address of a host other than the device itself.</summary>
     public bool IsClaimedHttps(string uri) =>
         ClassifyText(uri) == UriClass.ClaimedHttps && !new Uri(uri).IsLoopback;
