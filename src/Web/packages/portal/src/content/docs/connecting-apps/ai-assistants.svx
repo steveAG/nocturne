@@ -44,8 +44,9 @@ profile or a setting.
    Use the address you open Nocturne at, and add `/mcp` to the end.
 
 4. Choose **Add**, then **Connect**.
-5. Sign in to Nocturne if it asks you to. Read the list of scopes on the consent screen, remove
-   the ones you do not want to give, and choose **Approve**.
+5. Sign in to Nocturne if it asks you to. The consent screen lists each permission the assistant
+   asked for, with a tick box. Untick the ones you do not want to give, for example the therapy
+   settings, which include your body weight, and choose **Approve**.
 
 The consent screen tells you that an assistant sends the data it receives to its provider. Approve
 only if you are happy for that provider to see what the assistant reads.
@@ -56,6 +57,18 @@ with their own account.
 
 A connector you add on the desktop or on the web is also available in the Claude app on your
 phone. You do not have to repeat the steps there.
+
+## Change what an assistant can read
+
+The assistant gets only the permissions you ticked. Nocturne shows the consent screen again when
+the assistant asks for a permission you have not approved, such as one you left unticked. On that
+screen the permissions you approved before are ticked and the others are not. Tick one to add it,
+or untick one to take it away. A token the assistant already holds keeps a removed permission
+until the token expires, which is 15 minutes unless the site's operator changed it.
+
+When the assistant asks only for permissions you already approved, Nocturne does not show the
+screen. To take a permission away then, revoke the connector under Connectors & apps, connect it
+again, and untick the permission.
 
 ## What an assistant can read
 
@@ -101,7 +114,8 @@ field that was left out and the scope it needs.
 
 A scope can cover more than its name suggests:
 
-- `therapy.read` covers your profile and your body weight. It also covers your insulins.
+- `therapy.read` covers your profile and your body weight and composition. It also covers your
+  insulins.
 - `glucose.read` covers lab HbA1c results and meter readings as well as sensor glucose.
 - `treatments.read` covers the text of your notes, and exercise, illness and travel periods.
 - `food.read` covers fluid intake, alcohol included, as well as foods.
