@@ -32,6 +32,23 @@ public class ModelSnapshotGuardTests
         context.Database.HasPendingModelChanges().Should().BeFalse();
     }
 
+    /// <summary>A migration generated before a merge keeps the model from before it in its designer file.</summary>
+    [Fact]
+    public void TheNewestMigrationsTargetModelMatchesTheSnapshot()
+    {
+        using var context = NewContext();
+        var assembly = context.GetService<IMigrationsAssembly>();
+        var newest = assembly.CreateMigration(assembly.Migrations.Last().Value, context.Database.ProviderName!);
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var target = initializer.Initialize(newest.TargetModel).GetRelationalModel();
+        var snapshot = initializer.Initialize(assembly.ModelSnapshot!.Model).GetRelationalModel();
+
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        differ.GetDifferences(target, snapshot).Concat(differ.GetDifferences(snapshot, target))
+            .Select(Describe).Should().BeEmpty("{0}'s designer file is stale", assembly.Migrations.Last().Key);
+    }
+
     [Fact]
     public void TheGuardReadsTheSnapshotAndNotAnEmptyModel()
     {
