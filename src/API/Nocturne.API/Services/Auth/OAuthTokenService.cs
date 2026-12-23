@@ -181,6 +181,7 @@ public class OAuthTokenService : IOAuthTokenService
                 authCode.Scopes,
                 limitTo24Hours: authCode.LimitTo24Hours,
                 resource: authCode.Resource,
+                authorizationCodeHash: codeHash,
                 ct: ct
             );
         }
@@ -194,7 +195,8 @@ public class OAuthTokenService : IOAuthTokenService
 
         if (grant is null)
         {
-            _logger.LogWarning("Authorization code exchange failed: subject holds no membership of the tenant");
+            _logger.LogWarning(
+                "Authorization code exchange failed: the code was withdrawn, or the subject holds no membership of the tenant");
             return InvalidAuthorizationCodeFailure();
         }
 

@@ -254,7 +254,7 @@ public class OAuthController : ControllerBase
             {
                 // Silent approval: existing grant covers all requested scopes. Its history limit
                 // rides along, since the exchange writes the code's limit back onto the grant.
-                return await IssueAuthorizationCode(
+                var issued = await IssueAuthorizationCode(
                     client.Id,
                     subjectId,
                     normalizedScopes,
@@ -264,6 +264,15 @@ public class OAuthController : ControllerBase
                     HttpContext.InheritOwnCredentialHistoryClamp(existingGrant.LimitTo24Hours),
                     audience
                 );
+
+                // A consent that declined one of these may have committed since the grant was read.
+                // The code is then never sent, and the person is asked.
+                if (!await _grantService.HasLostCoverageAsync(client.Id, subjectId, normalizedScopes))
+                {
+                    return issued;
+                }
+
+                existingGrant = await _grantService.GetActiveGrantAsync(client.Id, subjectId);
             }
         }
 
@@ -365,6 +374,13 @@ public class OAuthController : ControllerBase
                 Error = "invalid_scope",
                 ErrorDescription = "None of the requested scopes are available to this account.",
             });
+        }
+
+        var offered = request.OfferedScope?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        if (offered.Length > 0)
+        {
+            await _grantService.NarrowGrantAsync(
+                client.Id, subjectId, offered, scopes, normalizedScopes, audience, HttpContext.RequestAborted);
         }
 
         // Generate authorization code

@@ -28,6 +28,14 @@ public class ConsentApprovalRequest
     public string? Scope { get; set; }
 
     /// <summary>
+    /// Space-delimited list of every scope the consent screen offered, ticked or not. With it, an
+    /// approval also takes away the offered scopes that <see cref="Scope"/> leaves out. Without it,
+    /// the approval only adds.
+    /// </summary>
+    [FromForm(Name = "offered_scope")]
+    public string? OfferedScope { get; set; }
+
+    /// <summary>
     /// Opaque state value passed through to the redirect URI for CSRF protection.
     /// </summary>
     [FromForm(Name = "state")]

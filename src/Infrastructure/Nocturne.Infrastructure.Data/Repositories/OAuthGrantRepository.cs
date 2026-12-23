@@ -484,6 +484,39 @@ public class OAuthGrantRepository : IOAuthGrantRepository
     public virtual async Task<OAuthGrantRecord?> MergeConsentAsync(
         Guid grantId, IEnumerable<string> scopes, bool limitTo24Hours, bool approvedByDeviceCode, string? resource, CancellationToken ct)
     {
+        if (await HoldLiveAsync(grantId, ct) is not { } entity)
+            return null;
+
+        // The resource is fixed when the grant is created. Rebinding it would move the refresh tokens the
+        // grant already issued onto another audience and scope set.
+        if (!string.Equals(entity.Resource, resource, StringComparison.Ordinal))
+            throw new GrantResourceConflictException(entity.Resource, resource);
+
+        Apply(entity, new OAuthGrantEdit(
+            null,
+            entity.Scopes.Union(scopes).OrderBy(s => s).ToList(),
+            limitTo24Hours,
+            approvedByDeviceCode));
+        return ToRecord(entity);
+    }
+
+    /// <inheritdoc/>
+    public virtual async Task<OAuthGrantRecord?> NarrowConsentAsync(
+        Guid grantId, Func<IReadOnlyList<string>, IReadOnlyList<string>> narrow, CancellationToken ct)
+    {
+        if (await HoldLiveAsync(grantId, ct) is not { } entity)
+            return null;
+
+        Apply(entity, new OAuthGrantEdit(null, narrow(entity.Scopes).ToList()));
+        return ToRecord(entity);
+    }
+
+    /// <summary>
+    /// The unrevoked grant, its row held until the unit commits, with the values it has once held;
+    /// null when it is revoked or gone.
+    /// </summary>
+    private async Task<OAuthGrantEntity?> HoldLiveAsync(Guid grantId, CancellationToken ct)
+    {
         var db = OwnUnit("A grant is held against its revocation until the caller's unit of work commits.").Context;
         var locks = db.Database.IsNpgsql();
         if (locks && db.Database.CurrentTransaction is null)
@@ -503,20 +536,7 @@ public class OAuthGrantRepository : IOAuthGrantRepository
             await db.Entry(tracked).ReloadAsync(ct);
 
         var entity = await db.OAuthGrants.Include(g => g.Client).FirstOrDefaultAsync(g => g.Id == grantId, ct);
-        if (entity is null || entity.RevokedAt is not null)
-            return null;
-
-        // The resource is fixed when the grant is created. Rebinding it would move the refresh tokens the
-        // grant already issued onto another audience and scope set.
-        if (!string.Equals(entity.Resource, resource, StringComparison.Ordinal))
-            throw new GrantResourceConflictException(entity.Resource, resource);
-
-        Apply(entity, new OAuthGrantEdit(
-            null,
-            entity.Scopes.Union(scopes).OrderBy(s => s).ToList(),
-            limitTo24Hours,
-            approvedByDeviceCode));
-        return ToRecord(entity);
+        return entity is { RevokedAt: null } ? entity : null;
     }
 
     private DbUnitOfWork OwnUnit(string reason) =>

@@ -226,6 +226,15 @@ public interface IOAuthGrantRepository
         Guid grantId, IEnumerable<string> scopes, bool limitTo24Hours, bool approvedByDeviceCode, string? resource, CancellationToken ct);
 
     /// <summary>
+    /// Replaces the scopes of grant <paramref name="grantId"/> with what <paramref name="narrow"/>
+    /// makes of them, holding the row as <see cref="MergeConsentAsync"/> does. Writes nothing when the
+    /// grant is revoked or gone.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The repository is not over a unit of work, or the unit has no transaction open.</exception>
+    Task<OAuthGrantRecord?> NarrowConsentAsync(
+        Guid grantId, Func<IReadOnlyList<string>, IReadOnlyList<string>> narrow, CancellationToken ct);
+
+    /// <summary>
     /// Activates the guest link whose code hashes to <paramref name="codeHash"/> if it is
     /// redeemable at <paramref name="now"/>, recording where from, and returns it activated; null
     /// when no such code is redeemable.

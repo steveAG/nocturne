@@ -36,6 +36,15 @@ public interface IOAuthTokenRepository
     /// <summary>The code with <paramref name="codeHash"/>, redeemed or not.</summary>
     Task<AuthorizationCodeRecord?> FindAuthorizationCodeAsync(string codeHash, CancellationToken ct);
 
+    /// <summary>
+    /// Ends every authorization code of the client and subject, claimed ones included, so that none
+    /// issued before this call can write the grant.
+    /// </summary>
+    Task WithdrawAuthorizationCodesAsync(Guid clientEntityId, Guid subjectId, CancellationToken ct);
+
+    /// <summary>Whether no <see cref="WithdrawAuthorizationCodesAsync"/> has ended the code.</summary>
+    Task<bool> IsAuthorizationCodeStandingAsync(string codeHash, CancellationToken ct);
+
     /// <summary>Stores a refresh token and returns its id.</summary>
     Task<Guid> StoreRefreshTokenAsync(NewOAuthRefreshToken token, CancellationToken ct);
 

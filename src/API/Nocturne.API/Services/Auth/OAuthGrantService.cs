@@ -60,13 +60,15 @@ public class OAuthGrantService : IOAuthGrantService
         IEnumerable<string> scopes,
         bool limitTo24Hours = false,
         string? resource = null,
+        string? authorizationCodeHash = null,
         CancellationToken ct = default)
     {
         await using var unit = await DbUnitOfWork.OpenAsync(_contexts, ct);
         StagedGrantConsent? consent = null;
         await unit.CommitAsync(
             async token => consent = await _consent.StageAsync(
-                unit, clientEntityId, subjectId, scopes, limitTo24Hours, resource: resource, ct: token),
+                unit, clientEntityId, subjectId, scopes, limitTo24Hours, resource: resource,
+                authorizationCodeHash: authorizationCodeHash, ct: token),
             ct);
 
         if (consent is null)
@@ -74,6 +76,46 @@ public class OAuthGrantService : IOAuthGrantService
 
         _consent.LogCommitted(consent);
         return consent.Grant;
+    }
+
+    /// <inheritdoc />
+    public async Task NarrowGrantAsync(
+        Guid clientEntityId,
+        Guid subjectId,
+        IReadOnlyCollection<string> offered,
+        IReadOnlyCollection<string> approved,
+        IReadOnlySet<string> granted,
+        string? resource = null,
+        CancellationToken ct = default)
+    {
+        await using var unit = await DbUnitOfWork.OpenAsync(_contexts, ct);
+        OAuthGrantInfo? narrowed = null;
+        await unit.CommitAsync(
+            async token => narrowed = await _consent.StageNarrowingAsync(
+                unit, clientEntityId, subjectId, offered, approved, granted, resource, token),
+            ct);
+
+        if (narrowed is not null)
+        {
+            _logger.LogInformation(
+                "OAuthAudit: {Event} grant_id={GrantId} subject_id={SubjectId} scopes={Scopes}",
+                "grant_narrowed", narrowed.Id, subjectId, string.Join(" ", narrowed.Scopes));
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> HasLostCoverageAsync(
+        Guid clientEntityId,
+        Guid subjectId,
+        IReadOnlySet<string> scopes,
+        CancellationToken ct = default)
+    {
+        await using var unit = await DbUnitOfWork.OpenAsync(_contexts, ct);
+        var lost = false;
+        await unit.CommitAsync(
+            async token => lost = await _consent.StageCoverageCheckAsync(unit, clientEntityId, subjectId, scopes, token),
+            ct);
+        return lost;
     }
 
     /// <inheritdoc />

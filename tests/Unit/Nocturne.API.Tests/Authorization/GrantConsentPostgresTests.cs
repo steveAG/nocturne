@@ -25,8 +25,8 @@ namespace Nocturne.API.Tests.Authorization;
 /// overlapping first consents leave one active grant holding both scope sets, a grant revoked after
 /// the consent read it is not written to, only an app grant stands in the consent's way, a removal of the
 /// subject's membership that races a first consent leaves no active grant, an account deletion that
-/// races a first consent deadlocks with neither, and a scopes edit that races a merge leaves the edit's
-/// scopes whole.
+/// races a first consent deadlocks with neither, a scopes edit that races a merge leaves the edit's
+/// scopes whole, and a refusal holds against a code claimed or issued before it committed.
 /// </summary>
 [Trait("Category", "Integration")]
 public class GrantConsentPostgresTests(GrantConsentPostgresTests.Database database)
@@ -349,5 +349,76 @@ public class GrantConsentPostgresTests(GrantConsentPostgresTests.Database databa
         merged.Grant.Scopes.Should().Contain("treatments.read");
         edited!.Scopes.Should().BeEquivalentTo(["glucose.read"]);
         (await GrantsAsync(seeded)).Single(g => g.Id == grant).Scopes.Should().BeEquivalentTo(["glucose.read"]);
+    }
+
+    private static async Task NarrowAsync(SuppliedContextFactory contexts, Seeded seeded, string[] offered, params string[] approved)
+    {
+        await using var unit = await DbUnitOfWork.OpenAsync(contexts);
+        await unit.CommitAsync(token => new GrantConsentService(NullLogger<GrantConsentService>.Instance)
+            .StageNarrowingAsync(
+                unit, seeded.Client, seeded.Subject, offered, approved, approved.ToHashSet(), resource: null, token));
+    }
+
+    [Fact]
+    public async Task ACodeClaimedBeforeARefusalCommittedWritesNothingAfterIt()
+    {
+        var seeded = await SeedAsync();
+        await SeedGrantAsync(seeded, OAuthGrantTypes.App, ["glucose.read", "therapy.read"]);
+        var codes = new OAuthTokenRepository(seeded.Contexts);
+        var codeHash = Guid.NewGuid().ToString("N");
+        await codes.StoreAuthorizationCodeAsync(
+            new NewAuthorizationCode(
+                seeded.Client, seeded.Subject, codeHash, ["glucose.read", "therapy.read"], "app://callback", "challenge",
+                DateTime.UtcNow.AddMinutes(10), LimitTo24Hours: false, Resource: null),
+            CancellationToken.None);
+        (await codes.TryClaimAuthorizationCodeAsync(codeHash, DateTime.UtcNow, CancellationToken.None)).Should().BeTrue();
+
+        await NarrowAsync(seeded.Contexts, seeded, ["glucose.read", "therapy.read"], "glucose.read");
+        await using var unit = await DbUnitOfWork.OpenAsync(seeded.Contexts);
+        StagedGrantConsent? staged = null;
+        await unit.CommitAsync(
+            async token => staged = await new GrantConsentService(NullLogger<GrantConsentService>.Instance).StageAsync(
+                unit, seeded.Client, seeded.Subject, ["glucose.read", "therapy.read"],
+                authorizationCodeHash: codeHash, ct: token));
+
+        staged.Should().BeNull();
+        (await GrantsAsync(seeded)).Single().Scopes.Should().BeEquivalentTo(["glucose.read"]);
+    }
+
+    [Fact]
+    public async Task ACoverageCheckWaitsForARefusalStillCommittingAndSeesIt()
+    {
+        var seeded = await SeedAsync();
+        await SeedGrantAsync(seeded, OAuthGrantTypes.App, ["glucose.read", "therapy.read"]);
+        var narrowIsAboutToSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var narrowing = new SuppliedContextFactory(
+            () => Context(seeded.Tenant, Before(
+                command => command.CommandText.StartsWith("UPDATE oauth_grants", StringComparison.Ordinal),
+                () =>
+                {
+                    narrowIsAboutToSave.SetResult();
+                    return release.Task.WaitAsync(Eventually.DefaultPatience);
+                })));
+
+        var narrow = Task.Run(() => NarrowAsync(narrowing, seeded, ["therapy.read", "glucose.read"], "glucose.read"));
+        await narrowIsAboutToSave.Task.WaitAsync(Eventually.DefaultPatience);
+        var check = Task.Run(async () =>
+        {
+            await using var unit = await DbUnitOfWork.OpenAsync(seeded.Contexts);
+            var lost = false;
+            await unit.CommitAsync(
+                async token => lost = await new GrantConsentService(NullLogger<GrantConsentService>.Instance)
+                    .StageCoverageCheckAsync(
+                        unit, seeded.Client, seeded.Subject, new HashSet<string> { "therapy.read" }, token));
+            return lost;
+        });
+
+        var finishedAhead = await Task.WhenAny(check, Task.Delay(LockWait));
+        finishedAhead.Should().NotBe(check, "the check waits for the refusal to commit");
+        release.SetResult();
+        await narrow.WaitAsync(Eventually.DefaultPatience);
+
+        (await check.WaitAsync(Eventually.DefaultPatience)).Should().BeTrue();
     }
 }

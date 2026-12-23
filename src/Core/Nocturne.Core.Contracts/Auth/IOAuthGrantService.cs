@@ -24,13 +24,51 @@ public interface IOAuthGrantService
     /// resource other than the one the active grant holds is refused with
     /// <see cref="GrantResourceConflictException"/>: a grant keeps its resource.
     /// </param>
-    /// <returns>The grant as written; null when the subject holds no membership of the tenant, so nothing was written.</returns>
+    /// <param name="authorizationCodeHash">
+    /// The hash of the authorization code being redeemed; null for a consent with no code.
+    /// </param>
+    /// <returns>
+    /// The grant as written; null when the subject holds no membership of the tenant or the code was
+    /// withdrawn by <see cref="NarrowGrantAsync"/>, so nothing was written.
+    /// </returns>
     Task<OAuthGrantInfo?> CreateOrUpdateGrantAsync(
         Guid clientEntityId,
         Guid subjectId,
         IEnumerable<string> scopes,
         bool limitTo24Hours = false,
         string? resource = null,
+        string? authorizationCodeHash = null,
+        CancellationToken ct = default
+    );
+
+    /// <summary>
+    /// Applies what an approval of a consent screen declined: the offered scopes it did not approve
+    /// leave the active grant for the resource, and the client's earlier authorization codes are
+    /// withdrawn. Access tokens already issued keep their scopes until they expire, as after
+    /// <see cref="UpdateOwnAppGrantAsync"/>.
+    /// </summary>
+    /// <param name="offered">The scopes the consent screen listed.</param>
+    /// <param name="approved">The scopes the person ticked.</param>
+    /// <param name="granted">The scopes the approval gives, after the approver's own ceiling.</param>
+    /// <param name="resource">The resource of the approval; null for the API.</param>
+    Task NarrowGrantAsync(
+        Guid clientEntityId,
+        Guid subjectId,
+        IReadOnlyCollection<string> offered,
+        IReadOnlyCollection<string> approved,
+        IReadOnlySet<string> granted,
+        string? resource = null,
+        CancellationToken ct = default
+    );
+
+    /// <summary>
+    /// Whether the client's grant stopped covering <paramref name="scopes"/> while a code for them
+    /// was being issued without a consent screen.
+    /// </summary>
+    Task<bool> HasLostCoverageAsync(
+        Guid clientEntityId,
+        Guid subjectId,
+        IReadOnlySet<string> scopes,
         CancellationToken ct = default
     );
 

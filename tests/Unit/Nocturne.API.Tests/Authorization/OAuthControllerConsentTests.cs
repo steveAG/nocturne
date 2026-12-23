@@ -37,6 +37,7 @@ public class OAuthControllerConsentTests
 
     private readonly Mock<IOAuthClientService> _clientService = new();
     private readonly Mock<IOAuthTokenService> _tokenService = new();
+    private readonly Mock<IOAuthGrantService> _grantService = new();
 
     /// <summary>Scopes the controller handed the token service, captured on issue.</summary>
     private readonly List<string> _issuedScopes = [];
@@ -105,7 +106,7 @@ public class OAuthControllerConsentTests
 
         return new OAuthController(
             _clientService.Object,
-            Mock.Of<IOAuthGrantService>(),
+            _grantService.Object,
             _tokenService.Object,
             Mock.Of<IOAuthDeviceCodeService>(),
             Mock.Of<ISubjectService>(),
@@ -300,5 +301,26 @@ public class OAuthControllerConsentTests
         result.Result.Should().BeOfType<OkObjectResult>()
             .Which.Value.Should().BeOfType<OAuthClientInfoResponse>()
             .Which.DeletionAccess.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(false, "code=the-code")]
+    [InlineData(true, "/oauth/consent?")]
+    public async Task A_code_issued_without_the_consent_page_is_sent_only_while_the_grant_still_covers_it(
+        bool lostCoverage, string expectedInRedirect)
+    {
+        _grantService
+            .Setup(s => s.GetActiveGrantAsync(_clientEntityId, _subjectId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new OAuthGrantInfo { Scopes = [Scope.GlucoseRead] });
+        _grantService
+            .Setup(s => s.HasLostCoverageAsync(
+                _clientEntityId, _subjectId, It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(lostCoverage);
+
+        var result = await CreateController().Authorize(
+            ClientId, RegisteredRedirectUri, "code", Scope.GlucoseRead,
+            code_challenge: "a-code-challenge", code_challenge_method: "S256");
+
+        result.Should().BeOfType<RedirectResult>().Which.Url.Should().Contain(expectedInRedirect);
     }
 }

@@ -247,9 +247,11 @@ public static class AuthTestHelpers
         string clientId,
         string redirectUri = "http://localhost:9999/callback",
         string scope = "glucose.read treatments.read",
-        string? resource = null)
+        string? resource = null,
+        string? offeredScope = null)
     {
-        var (code, codeVerifier) = await AuthorizeAsync(authenticatedClient, clientId, redirectUri, scope, resource);
+        var (code, codeVerifier) = await AuthorizeAsync(
+            authenticatedClient, clientId, redirectUri, scope, resource, offeredScope);
 
         var tokenForm = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -287,7 +289,8 @@ public static class AuthTestHelpers
         string clientId,
         string redirectUri = "http://localhost:9999/callback",
         string scope = "glucose.read treatments.read",
-        string? resource = null)
+        string? resource = null,
+        string? offeredScope = null)
     {
         var (codeVerifier, codeChallenge) = GeneratePkceChallenge();
 
@@ -313,6 +316,10 @@ public static class AuthTestHelpers
         if (resource is not null)
         {
             consent["resource"] = resource;
+        }
+        if (offeredScope is not null)
+        {
+            consent["offered_scope"] = offeredScope;
         }
 
         var authorizeResponse = await noRedirectClient.PostAsync("/api/oauth/authorize", new FormUrlEncodedContent(consent));
