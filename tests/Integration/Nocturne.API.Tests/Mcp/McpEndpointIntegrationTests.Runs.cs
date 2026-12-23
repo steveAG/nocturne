@@ -28,19 +28,39 @@ public partial class McpEndpointIntegrationTests
         public void Dispose() => ForEach(place => place.Dispose());
     }
 
+    /// <summary>A full queue. Disposing it leaves the queue, so a failed test strands no place.</summary>
+    private sealed class Queue(List<Task<RateLimitLease>> waiting, CancellationTokenSource leave) : IDisposable
+    {
+        public IReadOnlyList<Task<RateLimitLease>> Waiting => waiting;
+
+        public void Dispose()
+        {
+            leave.Cancel();
+            foreach (var place in waiting.Where(place => place.IsCompletedSuccessfully))
+                place.Result.Dispose();
+            leave.Dispose();
+        }
+    }
+
     private async Task<Places> TakeEveryPlaceAsync(string slug)
     {
+        using var patience = new CancellationTokenSource(Patience);
         var places = new Places();
         for (var i = 0; i < ServiceRegistrationExtensions.CustomReportRunConcurrency; i++)
-            places.Add(await PlaceAsync(slug));
+            places.Add(await PlaceAsync(slug, patience.Token));
         places.Should().OnlyContain(place => place.IsAcquired);
         return places;
     }
 
-    private List<Task<RateLimitLease>> FillQueue(string slug, CancellationToken cancellationToken) =>
-        Enumerable.Range(0, ServiceRegistrationExtensions.CustomReportRunQueue)
-            .Select(_ => PlaceAsync(slug, cancellationToken).AsTask())
-            .ToList();
+    private Queue FillQueue(string slug)
+    {
+        var leave = new CancellationTokenSource(Patience);
+        return new Queue(
+            Enumerable.Range(0, ServiceRegistrationExtensions.CustomReportRunQueue)
+                .Select(_ => PlaceAsync(slug, leave.Token).AsTask())
+                .ToList(),
+            leave);
+    }
 
     [Theory]
     [InlineData("query_dataset")]
@@ -65,16 +85,13 @@ public partial class McpEndpointIntegrationTests
     {
         using var client = On(_slugA, _tokenA);
         using var session = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
-        using var leave = new CancellationTokenSource(Patience);
         using var places = await TakeEveryPlaceAsync(_slugA);
-        var queued = FillQueue(_slugA, leave.Token);
+        using var queue = FillQueue(_slugA);
 
         (await ErrorAsync(client, "query_dataset", new { dataset = "glucose_series" })).Should().Contain("Try again shortly");
         (await ErrorAsync(client, "get_glucose_statistics", new { })).Should().Contain("Try again shortly");
         var run = await session.PostAsJsonAsync("/api/v4/reports/custom/run", new { spec = new { version = 1, panels = Array.Empty<object>() } });
         run.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
-
-        await leave.CancelAsync();
     }
 
     [Fact]
@@ -91,10 +108,7 @@ public partial class McpEndpointIntegrationTests
         await abandoned.Should().ThrowAsync<OperationCanceledException>();
         await Task.Delay(TimeSpan.FromSeconds(1));
 
-        using var leave = new CancellationTokenSource(Patience);
-        var queued = FillQueue(_slugA, leave.Token);
-        queued.Should().OnlyContain(place => !place.IsCompleted, "the abandoned call no longer waits in the queue");
-
-        await leave.CancelAsync();
+        using var queue = FillQueue(_slugA);
+        queue.Waiting.Should().OnlyContain(place => !place.IsCompleted, "the abandoned call no longer waits in the queue");
     }
 }
