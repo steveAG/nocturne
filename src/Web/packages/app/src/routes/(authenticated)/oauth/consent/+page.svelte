@@ -76,9 +76,6 @@
   /** Whether this is a scope upgrade (has both new and existing scopes). */
   const isScopeUpgrade = $derived(hasExistingScopes && newScopes.length > 0);
 
-  /** Whether approving would leave the app with none of what it newly asks for. */
-  const addsNothing = $derived(isScopeUpgrade && !newScopes.some(ticked));
-
   /** The boxes the person has changed. */
   let choices = $state<Record<string, boolean>>({});
 
@@ -95,6 +92,9 @@
   const ticked = (s: string) => chosen(s) || includedIn(s) !== undefined;
 
   const approvedScope = $derived(scopes.filter(ticked).join(" "));
+
+  /** Whether approving would leave the app with none of what it newly asks for. */
+  const addsNothing = $derived(isScopeUpgrade && !newScopes.some(ticked));
 
   /** What the ticked scopes can delete, which can be less than what the app asked for. */
   const deletionQuery = $derived(
