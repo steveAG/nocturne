@@ -58,6 +58,38 @@ with their own account.
 A connector you add on the desktop or on the web is also available in the Claude app on your
 phone. You do not have to repeat the steps there.
 
+## Choose which apps can connect
+
+Anyone can register an app with your site, under any name. A person who means harm can register one
+called `Claude` that receives the access at their own address, and send a member of your site a link
+to approve it. So Nocturne checks the address that receives the access before it shows the consent
+screen.
+
+A site owner or administrator sets the rules in **Settings**, **Site details**, **App connections**:
+
+| Setting | Default | What it allows |
+| --- | --- | --- |
+| **Claude** | On | `https://claude.ai/api/mcp/auth_callback`, which Claude uses on the web, on the desktop, on a phone and in Cowork |
+| **Apps on your computer** | Off | An app that receives the access on the computer of the person who signs in, at `http://localhost` or `http://127.0.0.1` on any port |
+| **Other allowed addresses** | Empty | Up to 20 `https` addresses that you enter |
+| **Check all apps** | Off | See below |
+
+Turn on **Apps on your computer** to connect Claude Code. Any program on that computer could receive
+the access, so leave it off if you do not need it.
+
+An allowed address must match exactly. A trailing slash, a port or a query makes it a different address.
+Nocturne answers a refused request with an error and sends nothing to the address.
+
+These rules always apply to a request for the `/mcp` address. A request without the `resource`
+parameter is not for `/mcp`: it asks for access to the Nocturne API, and by default Nocturne does
+not check its address. Turn on **Check all apps** to check web addresses on those requests too.
+Web apps whose addresses are not listed then stop being able to connect. Apps installed on a phone
+or a computer, which use their own address scheme or a loopback address, are not affected. Device
+sign-in with a code has no redirect address, so these rules do not apply to it.
+
+A change applies to new sign-ins. An app that is already connected stays connected, even if you
+remove its address. To disconnect it, revoke it under Connectors & apps.
+
 ## Change what an assistant can read
 
 The assistant gets only the permissions you ticked. Nocturne shows the consent screen again when

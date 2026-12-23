@@ -75,6 +75,12 @@ again only when you start a fresh sign-in. A client that has not been used to si
 
 </Callout>
 
+A site decides which redirect addresses can receive access to it, on top of the addresses you
+register. A custom scheme or a loopback address works by default for the API. A site owner can also
+require that an `https` address is on the site's list, and Nocturne then answers the authorization
+request with `invalid_request`. The [MCP server](/docs/connecting-apps/ai-assistants) always checks
+the address.
+
 ## 2. Authorize the user
 
 OAuth PKCE works by generating a random secret (`code_verifier`), hashing it
