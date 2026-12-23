@@ -19,9 +19,10 @@ namespace Nocturne.API.Tests.Integration.Mcp;
 /// </summary>
 [Collection(ApiIntegrationShards.Five)]
 [Trait("Category", "Integration")]
-public class McpEndpointIntegrationTests : ApiIntegrationTestBase
+public partial class McpEndpointIntegrationTests : ApiIntegrationTestBase
 {
-    private const string AllToolScopes = "glucose.read treatments.read reports.read therapy.read devices.read";
+    private const string AllToolScopes =
+        "alerts.read devices.read food.read glucose.read heartrate.read reports.read sleep.read stepcount.read therapy.read treatments.read";
 
     private string _baseDomain = null!;
     private string _slugA = null!;
@@ -67,7 +68,7 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
         _tokenA = await OAuthTokenAsync(_slugA, _sessionA, AllToolScopes, await ResourceAsync(_slugA));
         _tokenB = await OAuthTokenAsync(_slugB, _sessionB, AllToolScopes, await ResourceAsync(_slugB));
         _glucoseOnlyTokenA = await OAuthTokenAsync(_slugA, _sessionA, "glucose.read", _resourceA);
-        _noToolScopeTokenA = await OAuthTokenAsync(_slugA, _sessionA, "food.read", _resourceA);
+        _noToolScopeTokenA = await OAuthTokenAsync(_slugA, _sessionA, "identity.read", _resourceA);
         _apiTokenA = await OAuthTokenAsync(_slugA, _sessionA, AllToolScopes, resource: null);
     }
 
@@ -162,7 +163,7 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
         var challenge = response.Headers.WwwAuthenticate.Single();
         challenge.Scheme.Should().Be("Bearer");
         challenge.Parameter.Should().Contain("resource_metadata=\"").And.Contain("/.well-known/oauth-protected-resource/mcp\"");
-        challenge.Parameter.Should().Contain("scope=\"devices.read glucose.read reports.read therapy.read treatments.read\"");
+        challenge.Parameter.Should().Contain($"scope=\"{AllToolScopes}\"");
         challenge.Parameter.Should().NotContain("error=");
     }
 
@@ -194,7 +195,7 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
             root.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString()).Should().Equal(origin);
             root.GetProperty("bearer_methods_supported").EnumerateArray().Select(e => e.GetString()).Should().Equal("header");
             root.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString())
-                .Should().BeEquivalentTo("glucose.read", "treatments.read", "reports.read", "therapy.read", "devices.read");
+                .Should().BeEquivalentTo(AllToolScopes.Split(' '));
 
             using var server = JsonDocument.Parse(await client.GetStringAsync("/.well-known/oauth-authorization-server"));
             server.RootElement.GetProperty("issuer").GetString().Should().Be(origin, "the resource names this issuer, so a client can match them");
@@ -220,7 +221,9 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
             "get_glucose_readings",
             "get_glucose_statistics",
             "get_therapy_profile",
-            "get_treatments");
+            "get_treatments",
+            "list_datasets",
+            "query_dataset");
     }
 
     [Fact]
@@ -238,7 +241,8 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
     {
         using var client = On(_slugA, _glucoseOnlyTokenA);
 
-        (await ToolNamesAsync(client)).Should().Equal("get_current_glucose", "get_glucose_readings");
+        (await ToolNamesAsync(client)).Should().Equal(
+            "get_current_glucose", "get_glucose_readings", "list_datasets", "query_dataset");
 
         var refused = await MessageAsync(await RpcAsync(client, "tools/call", new { name = "get_treatments", arguments = new { } }));
         refused.TryGetProperty("error", out var error).Should().BeTrue("the tool is not one this token covers");
@@ -533,32 +537,25 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
     }
 
-    private async Task<List<(string Endpoint, int Status, string? Arguments)>> McpAuditRowsAsync(int expected)
+    /// <summary>The MCP audit rows written since <paramref name="since"/>, waiting a while for <paramref name="expected"/> of them.</summary>
+    private async Task<List<(string Endpoint, int Status, string? Arguments)>> McpAuditRowsAsync(int expected, DateTime since)
     {
-        for (var attempt = 0; attempt < 50; attempt++)
+        for (var attempt = 0; ; attempt++)
         {
             await using var conn = await OpenPostgresAsync();
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT endpoint, status_code, query_parameters::text FROM read_access_log WHERE endpoint LIKE 'CALL /mcp %' ORDER BY created_at;";
+            cmd.CommandText = "SELECT endpoint, status_code, query_parameters::text FROM read_access_log WHERE endpoint LIKE 'CALL /mcp %' AND created_at >= @since ORDER BY created_at;";
+            cmd.Parameters.AddWithValue("since", since);
             var rows = new List<(string, int, string?)>();
             await using (var reader = await cmd.ExecuteReaderAsync())
             {
                 while (await reader.ReadAsync())
                     rows.Add((reader.GetString(0), reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
             }
-            if (rows.Count >= expected)
+            if (rows.Count >= expected || attempt == 50)
                 return rows;
             await Task.Delay(200);
         }
-
-        await using var last = await OpenPostgresAsync();
-        await using var count = last.CreateCommand();
-        count.CommandText = "SELECT endpoint, status_code, query_parameters::text FROM read_access_log WHERE endpoint LIKE 'CALL /mcp %' ORDER BY created_at;";
-        var found = new List<(string, int, string?)>();
-        await using var all = await count.ExecuteReaderAsync();
-        while (await all.ReadAsync())
-            found.Add((all.GetString(0), all.GetInt32(1), all.IsDBNull(2) ? null : all.GetString(2)));
-        return found;
     }
 
     [Fact]
@@ -570,6 +567,7 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
         await SetReadAuditAsync(false);
         await CallAsync(client, "get_current_glucose");
 
+        var since = DateTime.UtcNow.AddSeconds(-1);
         await SetReadAuditAsync(true);
         try
         {
@@ -583,7 +581,7 @@ public class McpEndpointIntegrationTests : ApiIntegrationTestBase
             (await MessageAsync(await RpcAsync(glucoseOnly, "tools/call", new { name = "get_treatments", arguments = new { } })))
                 .TryGetProperty("error", out _).Should().BeTrue();
 
-            var rows = await McpAuditRowsAsync(expected: 2);
+            var rows = await McpAuditRowsAsync(expected: 2, since);
 
             rows.Should().HaveCount(2, "the call while auditing was off and the refused call leave no row");
             rows.Select(r => r.Endpoint).Should().OnlyContain(e => e == "CALL /mcp get_glucose_readings");

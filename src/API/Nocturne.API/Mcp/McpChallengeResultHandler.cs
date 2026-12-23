@@ -41,7 +41,7 @@ internal sealed class McpChallengeResultHandler(NightscoutV3ChallengeResultHandl
         }
 
         parameters.Add($"resource_metadata=\"{McpResource.MetadataAddress(context)}\"");
-        parameters.Add($"scope=\"{string.Join(' ', McpToolRegistry.Scopes)}\"");
+        parameters.Add($"scope=\"{string.Join(' ', context.RequestServices.GetRequiredService<McpToolRegistry>().Scopes)}\"");
 
         context.Response.StatusCode = status;
         context.Response.Headers.WWWAuthenticate = $"Bearer {string.Join(", ", parameters)}";

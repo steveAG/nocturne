@@ -61,8 +61,12 @@ internal static class McpReadAudit
             var tool = context.Params?.Name ?? string.Empty;
             var arguments = DeclaredArguments(context.MatchedPrimitive, context.Params?.Arguments);
             var audit = services.GetRequiredService<IAuditContext>();
-            var readLog = new ReportReadLog();
-            readLog.Record(tool, 0);
+            // A tool that records what it read, as a dataset read does, is audited under those categories and
+            // their count. A tool that records nothing is audited under its own name, with no count.
+            var readLog = services.GetRequiredService<ReportReadLog>();
+            var recorded = readLog.Datasets.Count > 0;
+            if (!recorded)
+                readLog.Record(tool, 0);
 
             await ReportReadAudit.WriteAsync(
                 services,
@@ -79,7 +83,8 @@ internal static class McpReadAudit
                         audit,
                         httpContext,
                         DateTime.UtcNow);
-                    entry.RecordCount = null;
+                    if (!recorded)
+                        entry.RecordCount = null;
                     return entry;
                 },
                 cancellationToken);

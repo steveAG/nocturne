@@ -28,6 +28,8 @@ public static class McpEndpointExtensions
     /// </summary>
     public static IServiceCollection AddNocturneMcp(this IServiceCollection services)
     {
+        services.AddSingleton<McpDatasets>();
+        services.AddSingleton<McpToolRegistry>();
         services
             .AddMcpServer(options =>
             {
@@ -56,7 +58,7 @@ public static class McpEndpointExtensions
             Results.Json(new McpProtectedResourceMetadata(
                 McpResource.Identifier(context),
                 [context.PublicSiteOrigin()],
-                McpToolRegistry.Scopes,
+                context.RequestServices.GetRequiredService<McpToolRegistry>().Scopes,
                 ["header"]));
 
         foreach (var path in new[] { McpResource.MetadataPath, "/.well-known/oauth-protected-resource" })

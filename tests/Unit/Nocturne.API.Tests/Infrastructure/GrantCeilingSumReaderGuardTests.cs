@@ -96,6 +96,7 @@ public class GrantCeilingSumReaderGuardTests
         ["src/API/Nocturne.API/Hubs/HubAuthorization.cs"] = (Reads.AccessCheck, "carries the connection's scopes to its hub checks"),
         ["src/API/Nocturne.API/Mcp/McpAccess.cs"] = (Reads.AccessCheck, "admits a request to the endpoint only with a scope that covers a tool"),
         ["src/API/Nocturne.API/Mcp/McpScopeFilters.cs"] = (Reads.AccessCheck, "lists and runs only the tools the caller's scopes cover"),
+        ["src/API/Nocturne.API/Mcp/Tools/DatasetTools.cs"] = (Reads.AccessCheck, "lists only the datasets and fields the caller may read"),
         ["src/API/Nocturne.API/Mcp/Tools/TreatmentTools.cs"] = (Reads.AccessCheck, "withholds the treatment kinds the caller may not read"),
         ["src/API/Nocturne.API/Middleware/MemberScopeMiddleware.cs"] = (Reads.Accessor, "resolves the sum and the ceiling from the same credential"),
         ["src/API/Nocturne.API/Reports/ReportCatalogue.cs"] = (Reads.AccessCheck, "offers the reports the caller may read"),

@@ -58,7 +58,7 @@ public static class McpAccess
             return McpAccessDecision.WrongCredential;
         }
 
-        return McpToolRegistry.AnyPermitted(context.GetGrantedScopes())
+        return context.RequestServices.GetRequiredService<McpToolRegistry>().AnyPermitted(context.GetGrantedScopes())
             ? McpAccessDecision.Allowed
             : McpAccessDecision.InsufficientScope;
     }
