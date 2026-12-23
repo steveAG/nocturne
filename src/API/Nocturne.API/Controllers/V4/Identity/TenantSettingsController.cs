@@ -10,6 +10,7 @@ using Nocturne.API.Controllers.V4.Base;
 using Nocturne.API.Extensions;
 using Nocturne.API.Helpers;
 using Nocturne.API.Multitenancy;
+using Nocturne.API.Services.Auth;
 using Nocturne.API.Services.Identity;
 using Nocturne.Core.Contracts.Identity;
 using Nocturne.Core.Contracts.Multitenancy;
@@ -24,7 +25,7 @@ namespace Nocturne.API.Controllers.V4.Identity;
 
 /// <summary>
 /// Settings that the tenant's own administrators control. A caller can read the settings, update
-/// the public docs setting and the display name, and read and update the patient relationship, the
+/// the public docs setting, the display name and the OAuth redirect rules, and read and update the patient relationship, the
 /// units and the time zone. The patient relationship, the units and the time zone need full access.
 /// </summary>
 /// <remarks>
@@ -85,6 +86,49 @@ public class TenantSettingsController : ControllerBase
     {
         return Ok(await _tenantService.SetAllowPublicDocsAsync(
             _tenantAccessor.TenantId, request.Enabled, ct));
+    }
+
+    [HttpGet("oauth-redirects")]
+    [RequireScope(Scope.TenantSettings)]
+    [RemoteQuery]
+    [ProducesResponseType(typeof(OAuthRedirectSettingsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<OAuthRedirectSettingsDto>> GetOAuthRedirects(CancellationToken ct)
+    {
+        return Ok(OAuthRedirectSettingsDto.From(
+            await _tenantService.GetOAuthRedirectRulesAsync(_tenantAccessor.TenantId, ct)));
+    }
+
+    /// <summary>
+    /// Replaces the rules for which redirect addresses may receive access to the site. They apply to
+    /// new authorizations; apps already connected stay connected until revoked.
+    /// </summary>
+    [DenyDemoSubject]
+    [HttpPut("oauth-redirects")]
+    [RequireScope(Scope.TenantSettings)]
+    [RemoteCommand(Invalidates = ["GetOAuthRedirects"])]
+    [ProducesResponseType(typeof(OAuthRedirectSettingsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<OAuthRedirectSettingsDto>> SetOAuthRedirects(
+        [FromBody] SetOAuthRedirectsRequest request,
+        [FromServices] RedirectUriValidator redirectUriValidator,
+        CancellationToken ct)
+    {
+        var unknown = request.Presets
+            .Where(id => OAuthRedirectPresets.All.All(p => p.Id != id))
+            .ToList();
+        if (unknown.Count > 0)
+            return this.BadRequestProblem($"Unknown preset(s): {LogText.QuoteList(unknown)}.");
+
+        var (addresses, problem) = OAuthRedirectAddresses.Normalize(request.Addresses, redirectUriValidator);
+        if (problem is not null)
+            return this.BadRequestProblem(problem);
+
+        var rules = new OAuthRedirectRules(
+            [.. request.Presets.Distinct(StringComparer.Ordinal)], request.AllowLoopback, addresses, request.AllApps);
+        return Ok(OAuthRedirectSettingsDto.From(
+            await _tenantService.SetOAuthRedirectRulesAsync(_tenantAccessor.TenantId, rules, ct)));
     }
 
     [DenyDemoSubject]
@@ -257,6 +301,47 @@ public class TenantSettingsController : ControllerBase
 }
 
 public record SetPublicDocsRequest(bool Enabled);
+
+/// <remarks>Nominal for the same reason as <see cref="SetPatientRelationshipRequest"/>.</remarks>
+public record SetOAuthRedirectsRequest
+{
+    /// <summary>The identifiers of the presets to turn on.</summary>
+    [JsonRequired]
+    public IReadOnlyList<string> Presets { get; init; } = [];
+
+    /// <inheritdoc cref="OAuthRedirectRules.AllowLoopback"/>
+    [JsonRequired]
+    public bool AllowLoopback { get; init; }
+
+    /// <inheritdoc cref="OAuthRedirectRules.Addresses"/>
+    [JsonRequired]
+    public IReadOnlyList<string> Addresses { get; init; } = [];
+
+    /// <inheritdoc cref="OAuthRedirectRules.AllApps"/>
+    [JsonRequired]
+    public bool AllApps { get; init; }
+}
+
+/// <param name="Presets">Every preset the server offers, and whether this site has it on.</param>
+/// <param name="AllowLoopback">Whether apps on the person's own computer may connect to the MCP endpoint.</param>
+/// <param name="Addresses">The further addresses the site allows.</param>
+/// <param name="AllApps">Whether web addresses are also checked outside the MCP endpoint.</param>
+public record OAuthRedirectSettingsDto(
+    IReadOnlyList<OAuthRedirectPresetDto> Presets,
+    bool AllowLoopback,
+    IReadOnlyList<string> Addresses,
+    bool AllApps)
+{
+    internal static OAuthRedirectSettingsDto From(OAuthRedirectRules rules) =>
+        new(
+            [.. OAuthRedirectPresets.All.Select(p =>
+                new OAuthRedirectPresetDto(p.Id, p.Name, p.Address, rules.Presets.Contains(p.Id)))],
+            rules.AllowLoopback,
+            rules.Addresses,
+            rules.AllApps);
+}
+
+public record OAuthRedirectPresetDto(string Id, string Name, string Address, bool Enabled);
 
 /// <remarks>
 /// Nominal rather than positional: MVC refuses validation attributes on a positional record's

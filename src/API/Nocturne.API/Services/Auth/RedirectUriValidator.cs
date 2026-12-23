@@ -63,6 +63,16 @@ public class RedirectUriValidator
             && string.Equals(regUri.AbsolutePath, presUri.AbsolutePath, StringComparison.Ordinal);
     }
 
+    /// <summary>Whether <paramref name="uri"/> is an http address of the device itself (RFC 8252 Section 7.3).</summary>
+    public bool IsLoopback(string uri) => ClassifyText(uri) == UriClass.Loopback;
+
+    /// <summary>Whether <paramref name="uri"/> is an https address of a host other than the device itself.</summary>
+    public bool IsClaimedHttps(string uri) =>
+        ClassifyText(uri) == UriClass.ClaimedHttps && !new Uri(uri).IsLoopback;
+
+    private static UriClass ClassifyText(string uri) =>
+        Uri.TryCreate(uri, UriKind.Absolute, out var parsed) ? Classify(parsed) : UriClass.Invalid;
+
     private static UriClass Classify(Uri uri)
     {
         // Custom scheme (not http/https) — must contain a dot to prevent hijacking

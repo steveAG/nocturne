@@ -279,6 +279,17 @@ public partial class TenantService : ITenantService
         return ToSettingsDto(tenant with { AllowPublicDocs = allowPublicDocs });
     }
 
+    public async Task<OAuthRedirectRules> GetOAuthRedirectRulesAsync(Guid id, CancellationToken ct = default) =>
+        (await RequireAsync(id, ct)).OAuthRedirects;
+
+    public async Task<OAuthRedirectRules> SetOAuthRedirectRulesAsync(
+        Guid id, OAuthRedirectRules rules, CancellationToken ct = default)
+    {
+        await RequireAsync(id, ct);
+        await _tenants.UpdateAsync(id, new TenantEdit(OAuthRedirects: rules), ct);
+        return rules;
+    }
+
     public async Task<TenantSettingsDto> SetDisplayNameAsync(
         Guid id, string displayName, CancellationToken ct = default)
     {

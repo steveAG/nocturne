@@ -33,6 +33,8 @@ public class TenantSettingsControllerTests
     [InlineData(nameof(TenantSettingsController.GetTenantSettings))]
     [InlineData(nameof(TenantSettingsController.SetPublicDocs))]
     [InlineData(nameof(TenantSettingsController.SetDisplayName))]
+    [InlineData(nameof(TenantSettingsController.GetOAuthRedirects))]
+    [InlineData(nameof(TenantSettingsController.SetOAuthRedirects))]
     [InlineData(nameof(TenantSettingsController.GetSubdomain))]
     public void TenantAdministration_RefusesAMemberWithoutTenantSettings(string action)
     {

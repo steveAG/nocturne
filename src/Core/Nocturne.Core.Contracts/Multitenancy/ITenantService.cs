@@ -1,3 +1,4 @@
+using Nocturne.Core.Models.Authorization;
 using System.Text.Json.Serialization;
 using Nocturne.Core.Models;
 using Nocturne.Core.Models.Identity;
@@ -56,6 +57,15 @@ public interface ITenantService
     Task<TenantSettingsDto> GetSettingsAsync(Guid id, CancellationToken ct = default);
 
     Task<TenantSettingsDto> SetAllowPublicDocsAsync(Guid id, bool allowPublicDocs, CancellationToken ct = default);
+
+    /// <summary>Which OAuth redirect addresses may receive access to the tenant.</summary>
+    Task<OAuthRedirectRules> GetOAuthRedirectRulesAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Replaces the tenant's redirect rules. They apply to the next authorization; grants already
+    /// held are left as they are.
+    /// </summary>
+    Task<OAuthRedirectRules> SetOAuthRedirectRulesAsync(Guid id, OAuthRedirectRules rules, CancellationToken ct = default);
 
     /// <summary>Renames the tenant, leaving its slug and active state as they are.</summary>
     Task<TenantSettingsDto> SetDisplayNameAsync(Guid id, string displayName, CancellationToken ct = default);
