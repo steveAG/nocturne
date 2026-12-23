@@ -33,10 +33,13 @@ public sealed class CustomReportRunLimiter : IDisposable
 
     public void Dispose() => _limiter.Dispose();
 
-    /// <summary>The middleware disposes a limiter it has found idle, so this owns nothing.</summary>
+    /// <summary>
+    /// Owns nothing, so it always reads as idle: the middleware drops it between requests, as it does its own
+    /// limiters, without touching the places.
+    /// </summary>
     private sealed class Shared(PartitionedRateLimiter<string> limiter, string key) : RateLimiter
     {
-        public override TimeSpan? IdleDuration => null;
+        public override TimeSpan? IdleDuration => TimeSpan.MaxValue;
 
         public override RateLimiterStatistics? GetStatistics() => limiter.GetStatistics(key);
 
