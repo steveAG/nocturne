@@ -181,7 +181,7 @@ internal sealed class RecordTools(
 
         WithheldField[] withheld = food
             ? []
-            : [new("carbs.foodType", Scope.FoodRead), new("foods.name", Scope.FoodRead), new("foods.portionNutrition", Scope.FoodRead), new("diaryEntries", Scope.FoodRead)];
+            : [new("carbs.foodType", Scope.FoodRead), new("foods.name", Scope.FoodRead), new("foods.portionNutrition", Scope.FoodRead), new("foods.note", Scope.FoodRead), new("diaryEntries", Scope.FoodRead)];
         var next = McpPaging.Next(offset, meals.Count, all.Count);
         return new MealPage(start, end, all.Count, offset, next is not null, next, false, withheld, meals);
     }
@@ -207,7 +207,7 @@ internal sealed class RecordTools(
                 food ? f.FatPerPortion : null,
                 food ? f.ProteinPerPortion : null,
                 f.TimeOffsetMinutes,
-                f.Note))
+                food ? f.Note : null))
             .ToList(),
         food
             ? meal.ConnectorEntries

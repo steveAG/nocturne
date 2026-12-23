@@ -252,7 +252,7 @@ public partial class McpEndpointIntegrationTests
         var created = await session.PostAsJsonAsync("/api/v4/foods", new { type = "food", name = "Test porridge", portion = 100, carbs = 45, unit = "g" });
         created.IsSuccessStatusCode.Should().BeTrue(await created.Content.ReadAsStringAsync());
         var food = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("_id").GetString();
-        await PostAsync(_slugA, _sessionA, $"/api/v4/nutrition/carbs/{carbs}/foods", new { foodId = food, carbs = 45 });
+        await PostAsync(_slugA, _sessionA, $"/api/v4/nutrition/carbs/{carbs}/foods", new { foodId = food, carbs = 45, note = "with honey" });
         using var all = On(_slugA, _tokenA);
         using var treatments = On(_slugA, await OAuthTokenAsync(_slugA, _sessionA, "treatments.read", _resourceA));
 
@@ -260,8 +260,10 @@ public partial class McpEndpointIntegrationTests
         var unnamed = await CallAsync(treatments, "get_meals");
 
         named.GetProperty("meals")[0].GetProperty("foods")[0].GetProperty("name").GetString().Should().Be("Test porridge");
+        named.GetProperty("meals")[0].GetProperty("foods")[0].GetProperty("note").GetString().Should().Be("with honey");
         named.GetProperty("withheld").GetArrayLength().Should().Be(0);
-        unnamed.ToString().Should().NotContain("Test porridge");
+        unnamed.ToString().Should().NotContain("Test porridge").And.NotContain("with honey");
+        unnamed.GetProperty("withheld").EnumerateArray().Select(w => w.GetProperty("field").GetString()).Should().Contain("foods.note");
         unnamed.GetProperty("meals")[0].GetProperty("foods")[0].GetProperty("carbsGrams").GetDouble().Should().Be(45);
         unnamed.GetProperty("withheld").EnumerateArray().Select(w => w.GetProperty("scope").GetString()).Should().OnlyContain(s => s == "food.read");
     }
