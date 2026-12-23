@@ -80,8 +80,8 @@ A site owner or administrator sets the rules in **Settings**, **Site details**, 
 Turn on **Apps on your computer** to connect Claude Code. Any program on that computer could receive
 the access, so leave it off if you do not need it.
 
-An allowed address must match exactly. A trailing slash, a port or a query makes it a different address.
-Nocturne answers a refused request with an error and sends nothing to the address.
+An allowed address must match exactly. A trailing slash, a port or a query makes it a different
+address. Nocturne answers a refused request with an error and sends nothing to the address.
 
 These rules always apply to a request for the `/mcp` address. A request without the `resource`
 parameter is not for `/mcp`: it asks for access to the Nocturne API, and by default Nocturne does
@@ -119,7 +119,7 @@ needs it, and a call for it fails.
 | `get_treatments` | Insulin, carbohydrates and notes in a time range | `treatments.read` |
 | `get_meals` | Meals with their boluses and foods | `treatments.read`; food names and food diary entries also need `food.read` |
 | `get_bolus_calculations` | What the bolus calculator was given and recommended | `treatments.read` |
-| `get_therapy_profile` | The basal, carb ratio, sensitivity and target schedules now in force | `therapy.read` |
+| `get_therapy_profile` | The basal, carb ratio, sensitivity and target schedules used in the last 24 hours | `therapy.read` |
 | `get_therapy_history` | Earlier versions of those schedules and what changed | `therapy.read` |
 | `get_insulins` | The insulins in your record | `therapy.read` |
 | `get_device_status` | The latest loop, pump and uploader status | `devices.read` |
@@ -162,10 +162,11 @@ A scope can cover more than its name suggests:
 - `food.read` covers fluid intake, alcohol included, as well as foods.
 - `devices.read` covers the names and models of your devices and what your loop predicted.
 
-Every tool limits the number of records it returns, and tools over a time range limit the range. Ask for a shorter range or
-a next page if an answer is cut short. A page also ends early when its records are large, so that the
-answer stays within what the assistant accepts, and `nextOffset` says where to continue. Times are in UTC. A dataset gives glucose in your site's unit,
-and each answer names its units.
+Tools limit how many records one answer holds, and tools that take a time range limit the range. A
+page also ends early when its records are large, so that the answer fits what the assistant accepts.
+`nextOffset` says where the next page starts.
+
+Times are in UTC. A dataset gives glucose in your site's unit, and each answer names its units.
 
 Some things the server does not give an assistant: your account and sign-in details, site
 administration, data source settings, audit logs, other people's data, and the serial numbers of
@@ -180,14 +181,17 @@ browser. Nothing you sign in with, such as a session or an API token, works on `
 address accepts only the token issued for it.
 
 If you turned on read access logging in **Settings**, **Audit**, each tool call adds one row to
-that record, with the tool name, the arguments the tool declares and, for datasets and records, what was
-read and how many. A call that was refused for lack of a scope adds no row. A site allows 120 requests a
-minute to `/mcp` from one address, and answers `429` with a `Retry-After` header after that.
+that record. The row holds the tool name, the arguments the tool declares and, for datasets and
+records, what was read and how many. A call that was refused for lack of a scope adds no row.
+
+A site allows 120 requests a minute to `/mcp` from one address. After that it answers `429` with a
+`Retry-After` header.
 
 ## Stop an assistant from reading your data
 
-Remove the connector in the assistant, or revoke it under Connectors & apps in your Nocturne settings, where it is
-listed with your other connected apps. The assistant cannot read your data after that.
+Remove the connector in the assistant, or revoke it under Connectors & apps in your Nocturne
+settings, where it is listed with your other connected apps. The assistant cannot read your data
+after that.
 
 ## For developers
 
