@@ -32,3 +32,22 @@ internal static class McpTimeRange
         return (start.ToUniversalTime(), end.ToUniversalTime());
     }
 }
+
+/// <summary>Paging arguments and instants as the record tools read them.</summary>
+internal static class McpPaging
+{
+    public static void Check(int limit, int maxLimit, int offset)
+    {
+        if (limit < 1 || limit > maxLimit)
+        {
+            throw new McpException($"'limit' must be between 1 and {maxLimit}.");
+        }
+
+        if (offset < 0)
+        {
+            throw new McpException("'offset' may not be negative.");
+        }
+    }
+
+    public static DateTimeOffset Utc(DateTime timestamp) => new(DateTime.SpecifyKind(timestamp, DateTimeKind.Utc));
+}

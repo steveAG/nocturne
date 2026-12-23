@@ -9,7 +9,7 @@ using Xunit;
 namespace Nocturne.API.Tests.Integration.Mcp;
 
 /// <summary>
-/// The datasets: what each scope opens, what a token without it is told, the
+/// The datasets and record tools: what each scope opens, what a token without it is told, the
 /// history limit, paging, the audit row and the records themselves.
 /// </summary>
 public partial class McpEndpointIntegrationTests
@@ -142,6 +142,7 @@ public partial class McpEndpointIntegrationTests
             from = DateTimeOffset.UtcNow.AddDays(-5),
             to = DateTimeOffset.UtcNow.AddDays(-2),
         })).Should().Contain("24 hours");
+        (await CallAsync(client, "get_therapy_history")).GetProperty("limitedToLast24Hours").GetBoolean().Should().BeTrue();
     }
 
     [Fact]
@@ -191,7 +192,8 @@ public partial class McpEndpointIntegrationTests
         {
             await CallAsync(client, "query_dataset", new { dataset = "body_weight" });
             await ErrorAsync(glucoseOnly, "query_dataset", new { dataset = "body_weight" });
-            await McpAuditRowsAsync(expected: 1, since);
+            await CallAsync(client, "get_insulins");
+            await McpAuditRowsAsync(expected: 2, since);
 
             await using var conn = await OpenPostgresAsync();
             await using var command = conn.CreateCommand();
@@ -205,12 +207,78 @@ public partial class McpEndpointIntegrationTests
             }
 
             rows.Select(r => (r.Endpoint, r.Entity, r.Records)).Should().Equal(
-                ("CALL /mcp query_dataset", "body_weights", 1));
+                ("CALL /mcp query_dataset", "body_weights", 1),
+                ("CALL /mcp get_insulins", "get_insulins", -1));
             rows[0].Arguments.Should().Contain("body_weight");
         }
         finally
         {
             await SetReadAuditAsync(false);
+        }
+    }
+
+    [Fact]
+    public async Task The_record_tools_return_the_records_the_site_holds()
+    {
+        var at = DateTimeOffset.UtcNow.AddHours(-1);
+        await PostAsync(_slugA, _sessionA, "/api/v4/nutrition/meals", new { timestamp = at, carbs = 45.0, insulin = 4.5 });
+        await PostAsync(_slugA, _sessionA, "/api/v4/insulin/calculations", new { timestamp = at, carbInput = 45.0, insulinRecommendation = 4.5 });
+        await PostAsync(_slugA, _sessionA, "/api/v4/glucose/calibrations", new { timestamp = at, slope = 850.0, intercept = 30000.0, scale = 1.0 });
+        await PostAsync(_slugA, _sessionA, "/api/v4/device-status/aps", new[] { new { timestamp = at, aidAlgorithm = "Loop", iob = 1.25, eventualBg = 110.0 } });
+        await PostAsync(_slugA, _sessionA, "/api/v4/patient-record/insulins", new { insulinCategory = "RapidActing", name = "Test insulin" });
+        await PostAsync(_slugA, _sessionA, "/api/v4/patient-record/devices", new { deviceCategory = "InsulinPump", manufacturer = "Test maker", model = "Test pump", serialNumber = "SERIAL-1" });
+        using var client = On(_slugA, _tokenA);
+
+        var meal = (await CallAsync(client, "get_meals")).GetProperty("meals")[0];
+        meal.GetProperty("carbsGrams").GetDouble().Should().Be(45);
+        meal.GetProperty("insulinUnits").GetDouble().Should().Be(4.5);
+        (await CallAsync(client, "get_bolus_calculations")).GetProperty("calculations")[0]
+            .GetProperty("recommendedUnits").GetDouble().Should().Be(4.5);
+        (await CallAsync(client, "get_calibrations")).GetProperty("calibrations")[0].GetProperty("slope").GetDouble().Should().Be(850);
+        (await CallAsync(client, "get_loop_history")).GetProperty("cycles")[0].GetProperty("insulinOnBoardUnits").GetDouble().Should().Be(1.25);
+        (await CallAsync(client, "get_insulins")).GetProperty("insulins")[0].GetProperty("name").GetString().Should().Be("Test insulin");
+        var devices = await CallAsync(client, "get_patient_devices");
+        devices.GetProperty("devices")[0].GetProperty("model").GetString().Should().Be("Test pump");
+        devices.ToString().Should().NotContain("SERIAL-1");
+    }
+
+    [Fact]
+    public async Task Foods_are_named_only_to_a_token_that_holds_food_read()
+    {
+        await PostAsync(_slugA, _sessionA, "/api/v4/nutrition/meals", new { timestamp = DateTimeOffset.UtcNow.AddHours(-1), carbs = 45.0, insulin = 4.5 });
+        using var session = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
+        var meals = await session.GetFromJsonAsync<JsonElement>("/api/v4/nutrition/meals?from=" + Uri.EscapeDataString(DateTime.UtcNow.AddDays(-1).ToString("o")) + "&to=" + Uri.EscapeDataString(DateTime.UtcNow.ToString("o")));
+        var carbs = meals[0].GetProperty("carbIntakes")[0].GetProperty("id").GetGuid();
+        var created = await session.PostAsJsonAsync("/api/v4/foods", new { type = "food", name = "Test porridge", portion = 100, carbs = 45, unit = "g" });
+        created.IsSuccessStatusCode.Should().BeTrue(await created.Content.ReadAsStringAsync());
+        var food = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("_id").GetString();
+        await PostAsync(_slugA, _sessionA, $"/api/v4/nutrition/carbs/{carbs}/foods", new { foodId = food, carbs = 45 });
+        using var all = On(_slugA, _tokenA);
+        using var treatments = On(_slugA, await OAuthTokenAsync(_slugA, _sessionA, "treatments.read", _resourceA));
+
+        var named = await CallAsync(all, "get_meals");
+        var unnamed = await CallAsync(treatments, "get_meals");
+
+        named.GetProperty("meals")[0].GetProperty("foods")[0].GetProperty("name").GetString().Should().Be("Test porridge");
+        named.GetProperty("withheld").GetArrayLength().Should().Be(0);
+        unnamed.ToString().Should().NotContain("Test porridge");
+        unnamed.GetProperty("meals")[0].GetProperty("foods")[0].GetProperty("carbsGrams").GetDouble().Should().Be(45);
+        unnamed.GetProperty("withheld").EnumerateArray().Select(w => w.GetProperty("scope").GetString()).Should().OnlyContain(s => s == "food.read");
+    }
+
+    [Fact]
+    public async Task The_record_tools_answer_empty_for_a_site_with_no_records()
+    {
+        using var client = On(_slugB, _tokenB);
+
+        foreach (var (tool, list) in new[]
+        {
+            ("get_meals", "meals"), ("get_bolus_calculations", "calculations"), ("get_calibrations", "calibrations"),
+            ("get_loop_history", "cycles"), ("get_insulins", "insulins"), ("get_patient_devices", "devices"),
+            ("get_therapy_history", "changes"),
+        })
+        {
+            (await CallAsync(client, tool)).GetProperty(list).GetArrayLength().Should().Be(0, tool);
         }
     }
 }

@@ -216,10 +216,17 @@ public partial class McpEndpointIntegrationTests : ApiIntegrationTestBase
 
         initialized.GetProperty("serverInfo").GetProperty("name").GetString().Should().Be("Nocturne");
         (await ToolNamesAsync(client)).Should().Equal(
+            "get_bolus_calculations",
+            "get_calibrations",
             "get_current_glucose",
             "get_device_status",
             "get_glucose_readings",
             "get_glucose_statistics",
+            "get_insulins",
+            "get_loop_history",
+            "get_meals",
+            "get_patient_devices",
+            "get_therapy_history",
             "get_therapy_profile",
             "get_treatments",
             "list_datasets",
@@ -242,7 +249,7 @@ public partial class McpEndpointIntegrationTests : ApiIntegrationTestBase
         using var client = On(_slugA, _glucoseOnlyTokenA);
 
         (await ToolNamesAsync(client)).Should().Equal(
-            "get_current_glucose", "get_glucose_readings", "list_datasets", "query_dataset");
+            "get_calibrations", "get_current_glucose", "get_glucose_readings", "list_datasets", "query_dataset");
 
         var refused = await MessageAsync(await RpcAsync(client, "tools/call", new { name = "get_treatments", arguments = new { } }));
         refused.TryGetProperty("error", out var error).Should().BeTrue("the tool is not one this token covers");

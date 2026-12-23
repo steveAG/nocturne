@@ -20,6 +20,13 @@ internal sealed class McpToolRegistry(McpDatasets datasets)
     public const string Treatments = "get_treatments";
     public const string TherapyProfile = "get_therapy_profile";
     public const string DeviceStatus = "get_device_status";
+    public const string Meals = "get_meals";
+    public const string BolusCalculations = "get_bolus_calculations";
+    public const string Calibrations = "get_calibrations";
+    public const string LoopHistory = "get_loop_history";
+    public const string TherapyHistory = "get_therapy_history";
+    public const string Insulins = "get_insulins";
+    public const string PatientDevices = "get_patient_devices";
     public const string ListDatasets = "list_datasets";
     public const string QueryDataset = "query_dataset";
 
@@ -32,15 +39,26 @@ internal sealed class McpToolRegistry(McpDatasets datasets)
             [Treatments] = Scope.TreatmentsRead,
             [TherapyProfile] = Scope.TherapyRead,
             [DeviceStatus] = Scope.DevicesRead,
+            [Meals] = Scope.TreatmentsRead,
+            [BolusCalculations] = Scope.TreatmentsRead,
+            [Calibrations] = Scope.GlucoseRead,
+            [LoopHistory] = Scope.DevicesRead,
+            [TherapyHistory] = Scope.TherapyRead,
+            [Insulins] = Scope.TherapyRead,
+            [PatientDevices] = Scope.DevicesRead,
         };
 
     private static readonly string[] DatasetTools = [ListDatasets, QueryDataset];
+
+    /// <summary>What a tool reads beyond its own scope, when the token holds these too.</summary>
+    private static readonly string[] OptionalScopes = [Scope.FoodRead];
 
     /// <summary>Every tool name.</summary>
     public static IReadOnlyCollection<string> ToolNames { get; } = [.. ScopeOfTool.Keys, .. DatasetTools];
 
     /// <summary>The read scopes the tools and datasets ask for, each once, in a stable order.</summary>
     public IReadOnlyList<string> Scopes { get; } = ScopeOfTool.Values
+        .Concat(OptionalScopes)
         .Concat(datasets.Scopes())
         .Where(Scope.IsReadScope)
         .Distinct(StringComparer.Ordinal)
