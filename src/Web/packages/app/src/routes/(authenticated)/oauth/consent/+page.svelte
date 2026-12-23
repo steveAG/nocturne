@@ -76,6 +76,9 @@
   /** Whether this is a scope upgrade (has both new and existing scopes). */
   const isScopeUpgrade = $derived(hasExistingScopes && newScopes.length > 0);
 
+  /** Whether approving would leave the app with none of what it newly asks for. */
+  const addsNothing = $derived(isScopeUpgrade && !newScopes.some(ticked));
+
   /** The boxes the person has changed. */
   let choices = $state<Record<string, boolean>>({});
 
@@ -386,13 +389,17 @@
               />
               <Button
                 type="submit"
-                class="w-full"
+                class="h-auto min-h-9 w-full whitespace-normal"
                 disabled={!!approveForm.pending || deletionAccess == null}
               >
                 {#if approveForm.pending}
                   <Loader2 class="mr-2 h-4 w-4 animate-spin" />
                 {/if}
-                Approve
+                {#if addsNothing}
+                  Continue without the new permissions
+                {:else}
+                  Approve
+                {/if}
               </Button>
             </form>
           </div>

@@ -164,8 +164,8 @@ describe("choosing what to approve", () => {
   }
 
   /** What the Approve form posted. */
-  async function approved(): Promise<{ scope: string; offered_scope: string }> {
-    await approve().click();
+  async function approved(button = approve()): Promise<{ scope: string; offered_scope: string }> {
+    await button.click();
     await expect.poll(() => consent.mock.calls.length).toBe(1);
     return consent.mock.calls[0][0];
   }
@@ -207,7 +207,24 @@ describe("choosing what to approve", () => {
     await expect.element(box(readings)).toBeChecked();
     await expect.element(box(treatments)).toBeChecked();
     await expect.element(box(therapy)).not.toBeChecked();
-    expect((await approved()).scope).toBe("glucose.read treatments.read");
+    const carryOn = browserPage.getByRole("button", { name: "Continue without the new permissions" });
+    expect((await approved(carryOn)).scope).toBe("glucose.read treatments.read");
+  });
+
+  it("names what the button does while none of the newly requested scopes is ticked", async () => {
+    ask("glucose.read therapy.read", "glucose.read");
+    const carryOn = browserPage.getByRole("button", { name: "Continue without the new permissions" });
+    await expect.element(carryOn).toBeEnabled();
+    await expect.element(approve()).not.toBeInTheDocument();
+
+    await box(therapy).click();
+    await expect.element(approve()).toBeEnabled();
+    await expect.element(carryOn).not.toBeInTheDocument();
+
+    await box(therapy).click();
+    await carryOn.click();
+    await expect.poll(() => consent.mock.calls.length).toBe(1);
+    expect(consent.mock.calls[0][0].scope).toBe("glucose.read");
   });
 
   it("grants nothing a crafted existing_scopes names beyond the boxes it shows ticked", async () => {
