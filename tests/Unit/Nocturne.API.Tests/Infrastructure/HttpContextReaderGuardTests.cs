@@ -40,6 +40,7 @@ public class HttpContextReaderGuardTests
         "src/API/Nocturne.API/Mcp/McpScopeFilters.cs: McpScopeFilters",
         "src/API/Nocturne.API/Mcp/Tools/DatasetTools.cs: DatasetTools",
         "src/API/Nocturne.API/Mcp/Tools/RecordTools.cs: RecordTools",
+        "src/API/Nocturne.API/Mcp/Tools/StatisticsTools.cs: StatisticsTools",
         "src/API/Nocturne.API/Mcp/Tools/TherapyRecordTools.cs: TherapyRecordTools",
         "src/API/Nocturne.API/Mcp/Tools/TreatmentTools.cs: TreatmentTools",
         "src/API/Nocturne.API/Reports/CustomReportRunner.cs: CustomReportRunner",
