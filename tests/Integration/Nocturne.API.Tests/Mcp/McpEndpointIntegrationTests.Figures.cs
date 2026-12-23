@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Nocturne.API.Tests.Integration.Mcp;
 
-/// <summary>What Nocturne computes needs <c>reports.read</c>; what it stores needs only its own scope.</summary>
+/// <summary>Statistics, summaries and figure views need <c>reports.read</c>; rows need only their data's scope.</summary>
 public partial class McpEndpointIntegrationTests
 {
     [Fact]

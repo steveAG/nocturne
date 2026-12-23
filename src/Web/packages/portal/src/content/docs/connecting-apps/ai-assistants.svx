@@ -117,7 +117,7 @@ needs it, and a call for it fails.
 | `get_glucose_statistics` | Time in range, average, GMI and variability for a period | `reports.read` |
 | `get_calibrations` | Sensor calibrations | `glucose.read` |
 | `get_treatments` | Insulin, carbohydrates and notes in a time range | `treatments.read` |
-| `get_meals` | Meals with their boluses and foods | `treatments.read`; food names and food diary entries also need `food.read` |
+| `get_meals` | Meals with their boluses and foods | `treatments.read`; food names, portions, portion nutrition, food notes, the carbs' food type and food diary entries also need `food.read` |
 | `get_bolus_calculations` | What the bolus calculator was given and recommended | `treatments.read` |
 | `get_therapy_profile` | The basal, carb ratio, sensitivity and target schedules used in the last 24 hours | `therapy.read` |
 | `get_therapy_history` | Earlier versions of those schedules and what changed | `therapy.read` |
@@ -126,7 +126,7 @@ needs it, and a call for it fails.
 | `get_loop_history` | What the automated insulin delivery system reported, cycle by cycle | `devices.read` |
 | `get_patient_devices` | The pumps, sensors and meters in your record | `devices.read` |
 | `list_datasets` | The datasets the token can read, with their fields and units | any dataset's scope |
-| `query_dataset` | The rows of one dataset over a time range | the dataset's scope; `reports.read` too for what Nocturne computes |
+| `query_dataset` | The rows of one dataset over a time range | the dataset's scope; `reports.read` too for statistics, summaries and figures |
 
 The datasets are the ones the report builder draws tables and figures from. They include these:
 
@@ -143,11 +143,14 @@ The datasets are the ones the report builder draws tables and figures from. They
 | `alerts.read` | Alerts, trackers and do-not-disturb periods |
 | `reports.read` | Goals |
 
-Figures that Nocturne computes need `reports.read` as well as the scope of the data they come from.
-These are the statistics, daily and hourly summaries, profiles, distributions, comparisons, estimated
+Statistics, summaries and figure views need `reports.read` as well as the scope of the data they
+come from. These include daily and hourly summaries, profiles, distributions, comparisons, estimated
 HbA1c, lows and highs, meal habits, settings evidence, automated delivery use and the event datasets.
-Without `reports.read` the assistant can read stored records, in their table view. It gets no figure
-views and no summary of a read, and the answer lists `summary` as left out.
+A value worked out for one row needs only the scope of the data it comes from, such as insulin on
+board in the glucose series, the slot averages of heart rate, or the scheduled rate of basal delivery.
+Without `reports.read` the assistant can read stored records, in their table view. Device status, which
+has no table view, gives its figures over the range. No other figure view is offered, and no summary
+of a read: the answer lists `summary` as left out.
 
 Some fields of a dataset need a second scope. For example, insulin on board in the glucose series
 needs `treatments.read`. Without it the assistant still gets the glucose, and the answer names the

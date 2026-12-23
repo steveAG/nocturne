@@ -8,8 +8,9 @@ namespace Nocturne.API.Mcp;
 /// The report datasets the MCP endpoint reads: those a table or figures panel shows. A dataset only a
 /// chart draws has no rows of its own to return. Scopes are the datasets' own, as the report runner
 /// checks them: <see cref="IReportDataset.RequiredScope"/> for the dataset,
-/// <see cref="ReportField.Scope"/> for a field. What Nocturne computes needs <c>reports.read</c> besides, as
-/// <c>get_glucose_statistics</c> does.
+/// <see cref="ReportField.Scope"/> for a field. Statistics, summaries and figure views need <c>reports.read</c>
+/// besides, as <c>get_glucose_statistics</c> does; a value worked out per row needs the scope of the data it
+/// comes from.
 /// </summary>
 internal sealed class McpDatasets(IReportDatasetRegistry registry)
 {
