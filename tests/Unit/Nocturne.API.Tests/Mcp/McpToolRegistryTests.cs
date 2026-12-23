@@ -46,6 +46,13 @@ public class McpToolRegistryTests
     }
 
     [Fact]
+    [Trait("Category", "Guard")]
+    public void Every_dedicated_tools_own_scope_is_a_read_scope_a_client_may_request()
+    {
+        McpToolRegistry.ScopeOfTool.Values.Should().OnlyContain(scope => Scope.IsReadScope(scope) && Scope.IsValid(scope));
+    }
+
+    [Fact]
     public void A_scope_that_implies_a_tools_scope_permits_it()
     {
         Registry.IsPermitted(McpToolRegistry.GlucoseReadings, new HashSet<string> { Scope.GlucoseReadWrite })

@@ -30,7 +30,7 @@ internal sealed class McpToolRegistry(McpDatasets datasets)
     public const string ListDatasets = "list_datasets";
     public const string QueryDataset = "query_dataset";
 
-    private static readonly IReadOnlyDictionary<string, string> ScopeOfTool =
+    internal static readonly IReadOnlyDictionary<string, string> ScopeOfTool =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [CurrentGlucose] = Scope.GlucoseRead,
