@@ -314,10 +314,42 @@ public partial class McpEndpointIntegrationTests : ApiIntegrationTestBase
 
     private async Task AssertWrongCredentialAsync(HttpResponseMessage response)
     {
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden, await response.Content.ReadAsStringAsync());
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized, await response.Content.ReadAsStringAsync());
         var challenge = response.Headers.WwwAuthenticate.Single();
-        challenge.Parameter.Should().Contain(_resourceA);
+        challenge.Parameter.Should().Contain("error=\"invalid_token\"").And.Contain(_resourceA);
         challenge.Parameter.Should().Contain("resource_metadata=\"");
+    }
+
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("HEAD")]
+    [InlineData("OPTIONS")]
+    [InlineData("DELETE")]
+    public async Task Every_method_without_a_token_is_refused_with_the_address_of_the_resource_metadata(string method)
+    {
+        using var client = On(_slugA);
+
+        var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), "/mcp"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.Single().Parameter.Should().Contain("/.well-known/oauth-protected-resource/mcp\"");
+
+        using var signedIn = On(_slugA, _tokenA);
+        (await signedIn.SendAsync(new HttpRequestMessage(new HttpMethod(method), "/mcp")))
+            .StatusCode.Should().Be(HttpStatusCode.MethodNotAllowed);
+    }
+
+    [Fact]
+    public async Task A_CORS_preflight_needs_no_token()
+    {
+        using var client = On(_slugA);
+        var preflight = new HttpRequestMessage(HttpMethod.Options, "/mcp");
+        preflight.Headers.Add("Origin", "https://app.example");
+        preflight.Headers.Add("Access-Control-Request-Method", "POST");
+
+        var response = await client.SendAsync(preflight);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     [Fact]

@@ -54,6 +54,18 @@ public static class McpEndpointExtensions
             .RequireAuthorization(McpAccess.PolicyName)
             .ExcludeFromDescription();
 
+        // The transport maps POST only; without this a client that probes with another method gets
+        // no challenge to discover the sign-in from. A CORS preflight is answered before routing.
+        endpoints
+            .MapMethods(McpResource.Path, ["GET", "HEAD", "OPTIONS", "DELETE"], (HttpContext context) =>
+            {
+                context.Response.Headers.Allow = HttpMethods.Post;
+                return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+            })
+            .RequireRateLimiting(ServiceRegistrationExtensions.McpRateLimitPolicy)
+            .RequireAuthorization(McpAccess.PolicyName)
+            .ExcludeFromDescription();
+
         static IResult Metadata(HttpContext context) =>
             Results.Json(new McpProtectedResourceMetadata(
                 McpResource.Identifier(context),

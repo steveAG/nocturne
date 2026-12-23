@@ -51,7 +51,7 @@ internal sealed class McpChallengeResultHandler(NightscoutV3ChallengeResultHandl
     private static (int Status, string? Error) Refusal(McpAccessDecision decision) => decision switch
     {
         McpAccessDecision.InsufficientScope => (StatusCodes.Status403Forbidden, "insufficient_scope"),
-        McpAccessDecision.WrongCredential => (StatusCodes.Status403Forbidden, "invalid_token"),
+        McpAccessDecision.WrongCredential => (StatusCodes.Status401Unauthorized, "invalid_token"),
         McpAccessDecision.InvalidToken => (StatusCodes.Status401Unauthorized, "invalid_token"),
         _ => (StatusCodes.Status401Unauthorized, null),
     };

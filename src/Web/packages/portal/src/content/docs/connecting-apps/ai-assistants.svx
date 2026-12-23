@@ -204,8 +204,8 @@ The server uses the Streamable HTTP transport and keeps no session. It follows t
   none is refused with `invalid_scope`), and every access token minted from it, a refresh
   included, has that address as its `aud`. `/mcp` accepts only such a token, and every other
   address of the site refuses it.
-- A session token, an API token or a token issued without that resource gets `403` on `/mcp`, with
-  a `WWW-Authenticate` header that names the resource.
+- A session token, an API token or a token issued without that resource gets `401` on `/mcp`, with a
+  `WWW-Authenticate` header that says `error="invalid_token"` and names the resource.
 - The authorization response carries the `iss` parameter
   ([RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207)), and the server metadata sets
   `authorization_response_iss_parameter_supported`. The `issuer` in the OAuth authorization server
