@@ -155,9 +155,9 @@ internal sealed class DatasetTools(
         view ??= views[0];
         if (!views.Contains(view))
         {
-            throw new McpException(found.PanelKinds.Select(WireName).Contains(view)
-                ? $"Not permitted: the {view} view of '{found.Name}' is figures Nocturne computes, which need the '{Scope.ReportsRead}' scope."
-                : $"'{found.Name}' offers these views: {string.Join(", ", views)}.");
+            throw found.PanelKinds.Select(WireName).Contains(view)
+                ? new McpScopeRefusalException($"Not permitted: the {view} view of '{found.Name}' is figures Nocturne computes, which need the '{Scope.ReportsRead}' scope.")
+                : new McpException($"'{found.Name}' offers these views: {string.Join(", ", views)}.");
         }
 
         var kind = found.PanelKinds.Single(k => WireName(k) == view);
@@ -168,7 +168,7 @@ internal sealed class DatasetTools(
         var permitted = asked.Where(f => Holds(granted, f)).Select(f => f.Name).ToList();
         if (asked.Count > 0 && permitted.Count == 0)
         {
-            throw new McpException($"Not permitted: the token holds the scope of none of those fields. They need: {string.Join(", ", asked.Select(f => f.Scope).Distinct())}.");
+            throw new McpScopeRefusalException($"Not permitted: the token holds the scope of none of those fields. They need: {string.Join(", ", asked.Select(f => f.Scope).Distinct())}.");
         }
 
         var unknown = columns?.Where(c => fields.All(f => f.Name != c)).ToList() ?? [];

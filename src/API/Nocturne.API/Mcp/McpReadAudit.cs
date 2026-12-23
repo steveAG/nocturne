@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Nocturne.API.Extensions;
@@ -7,14 +8,17 @@ using Nocturne.Core.Contracts.Audit;
 
 namespace Nocturne.API.Mcp;
 
+/// <summary>A tool refused, before reading anything, what the token holds no scope for.</summary>
+internal sealed class McpScopeRefusalException(string message) : McpException(message);
+
 /// <summary>
 /// Writes one <c>read_access_log</c> row for a tool call when the tenant audits reads, as
 /// <see cref="Filters.ReadAccessAuditFilter"/> does for a V4 read.
 /// </summary>
 /// <remarks>
-/// A call the token's scopes do not cover never gets here, so a refusal leaves no row. A call that
-/// returns an error result or throws is recorded as 500, and an exception is rethrown for the SDK to
-/// answer. A failure to read the audit setting or to queue the row is logged and the call goes on.
+/// A refusal for lack of a scope leaves no row: a refused tool or dataset never gets here, and a tool
+/// refuses the rest with <see cref="McpScopeRefusalException"/>. A call that otherwise returns an error
+/// result or throws is recorded as 500, and an exception is rethrown for the SDK to answer. A failure to read the audit setting or to queue the row is logged and the call goes on.
 /// </remarks>
 internal static class McpReadAudit
 {
@@ -28,7 +32,7 @@ internal static class McpReadAudit
         {
             result = await next(context, cancellationToken);
         }
-        catch
+        catch (Exception ex) when (ex is not McpScopeRefusalException)
         {
             await RecordAsync(context, StatusCodes.Status500InternalServerError, cancellationToken);
             throw;

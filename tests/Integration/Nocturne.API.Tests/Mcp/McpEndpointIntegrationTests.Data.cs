@@ -218,6 +218,32 @@ public partial class McpEndpointIntegrationTests
     }
 
     [Fact]
+    public async Task A_call_refused_for_lack_of_a_scope_inside_query_dataset_writes_no_audit_row()
+    {
+        var scopes = AllToolScopes.Replace("reports.read ", string.Empty);
+        using var noReports = On(_slugA, await OAuthTokenAsync(_slugA, _sessionA, scopes, _resourceA));
+        using var glucoseOnly = On(_slugA, _glucoseOnlyTokenA);
+
+        var since = DateTime.UtcNow.AddSeconds(-1);
+        await SetReadAuditAsync(true);
+        try
+        {
+            (await ErrorAsync(noReports, "query_dataset", new { dataset = "heart_rate", view = "stat_tiles" }))
+                .Should().Contain("reports.read");
+            (await ErrorAsync(glucoseOnly, "query_dataset", new { dataset = "glucose_series", columns = new[] { "iob" } }))
+                .Should().Contain("treatments.read");
+            await CallAsync(noReports, "get_current_glucose");
+
+            (await McpAuditRowsAsync(expected: 1, since)).Select(r => r.Endpoint)
+                .Should().Equal("CALL /mcp get_current_glucose");
+        }
+        finally
+        {
+            await SetReadAuditAsync(false);
+        }
+    }
+
+    [Fact]
     public async Task The_record_tools_return_the_records_the_site_holds()
     {
         var at = DateTimeOffset.UtcNow.AddHours(-1);
