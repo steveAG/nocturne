@@ -83,7 +83,8 @@
         When an app asks for access to this site, Nocturne sends the answer to an address that the
         app names. Anyone can register an app under any name, so these settings control which
         addresses are allowed. Apps that use the assistant (MCP) address of this site are always
-        checked. A change applies to new sign-ins. Apps that are already connected stay connected
+        checked. An app can ask for ordinary access instead of MCP, and those requests are not
+        checked unless "Check all apps" is on. A change applies to new sign-ins. Apps that are already connected stay connected
         until you revoke them under Connectors & apps.
       </Card.Description>
     </Card.Header>

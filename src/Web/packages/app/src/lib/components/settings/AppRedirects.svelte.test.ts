@@ -59,6 +59,9 @@ describe("AppRedirects", () => {
     await expect.element(toggle("Apps on your computer")).not.toBeChecked();
     await expect.element(toggle("Check all apps")).not.toBeChecked();
     await expect.element(browserPage.getByText(listed)).toBeVisible();
+    await expect
+      .element(browserPage.getByText(/ask for ordinary access instead of MCP.*not\s+checked unless/))
+      .toBeVisible();
   });
 
   it.each([

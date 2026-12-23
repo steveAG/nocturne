@@ -58,6 +58,9 @@ with their own account.
 A connector you add on the desktop or on the web is also available in the Claude app on your
 phone. You do not have to repeat the steps there.
 
+A connection belongs to the address of your site. If that address changes, revoke the connector
+under Connectors & apps and connect it again with the new address.
+
 ## Choose which apps can connect
 
 Anyone can register an app with your site, under any name. A person who means harm can register one
