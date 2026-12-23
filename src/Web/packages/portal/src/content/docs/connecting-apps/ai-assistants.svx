@@ -59,20 +59,61 @@ phone. You do not have to repeat the steps there.
 
 ## What an assistant can read
 
-Each tool needs one scope. If you do not give a scope, the assistant does not see the tools
-that need it, and a call to one of them fails.
+Each tool and dataset needs a scope. If you do not give a scope, the assistant does not see what
+needs it, and a call for it fails.
 
 | Tool | What it returns | Scope |
 | --- | --- | --- |
-| `get_current_glucose` | The latest sensor reading and how it changed | `glucose.read` |
+| `get_current_glucose` | The latest sensor reading and how old it is | `glucose.read` |
 | `get_glucose_readings` | Sensor readings in a time range | `glucose.read` |
 | `get_glucose_statistics` | Time in range, average, GMI and variability for a period | `reports.read` |
+| `get_calibrations` | Sensor calibrations | `glucose.read` |
 | `get_treatments` | Insulin, carbohydrates and notes in a time range | `treatments.read` |
+| `get_meals` | Meals with their boluses and foods | `treatments.read`; food names and food diary entries also need `food.read` |
+| `get_bolus_calculations` | What the bolus calculator was given and recommended | `treatments.read` |
 | `get_therapy_profile` | The basal, carb ratio, sensitivity and target schedules now in force | `therapy.read` |
+| `get_therapy_history` | Earlier versions of those schedules and what changed | `therapy.read` |
+| `get_insulins` | The insulins in your record | `therapy.read` |
 | `get_device_status` | The latest loop, pump and uploader status | `devices.read` |
+| `get_loop_history` | What the automated insulin delivery system reported, cycle by cycle | `devices.read` |
+| `get_patient_devices` | The pumps, sensors and meters in your record | `devices.read` |
+| `list_datasets` | The datasets the token can read, with their fields and units | any dataset's scope |
+| `query_dataset` | The rows of one dataset over a time range | the dataset's scope |
 
-Every tool limits the time range and the number of records it returns. Ask for a shorter range or
-a next page if an answer is cut short. Glucose values are in mg/dL and mmol/L.
+The datasets are the ones the report builder draws tables and figures from. They include these:
+
+| Scope | Data |
+| --- | --- |
+| `glucose.read` | Readings, daily and hourly summaries, meter readings, lows and highs, lab and estimated HbA1c |
+| `treatments.read` | Treatments, basal delivery, meal habits, and pump, override and activity periods |
+| `devices.read` | Infusion site and sensor changes, system events, device status, automated delivery use |
+| `therapy.read` | Body weight, body fat and lean mass |
+| `food.read` | Fluid intake |
+| `heartrate.read` | Heart rate |
+| `stepcount.read` | Steps |
+| `sleep.read` | Sleep sessions, stages and overnight measurements |
+| `alerts.read` | Alerts, trackers and do-not-disturb periods |
+| `reports.read` | Goals |
+
+Some fields of a dataset need a second scope. For example, insulin on board in the glucose series
+needs `treatments.read`. Without it the assistant still gets the glucose, and the answer names the
+field that was left out and the scope it needs.
+
+A scope can cover more than its name suggests:
+
+- `therapy.read` covers your profile and your body weight. It also covers your insulins.
+- `glucose.read` covers lab HbA1c results and meter readings as well as sensor glucose.
+- `treatments.read` covers the text of your notes, and exercise, illness and travel periods.
+- `food.read` covers fluid intake, alcohol included, as well as foods.
+- `devices.read` covers the names and models of your devices and what your loop predicted.
+
+Every tool limits the number of records it returns, and tools over a time range limit the range. Ask for a shorter range or
+a next page if an answer is cut short. Times are in UTC. A dataset gives glucose in your site's unit,
+and each answer names its units.
+
+Some things the server does not give an assistant: your account and sign-in details, site
+administration, data source settings, audit logs, other people's data, and the serial numbers of
+your devices.
 
 A token is limited to your role on the site. A person who can read only some of the data on a
 site cannot read the rest through an assistant.
@@ -83,7 +124,8 @@ browser. Nothing you sign in with, such as a session or an API token, works on `
 address accepts only the token issued for it.
 
 If you turned on read access logging in **Settings**, **Audit**, each tool call adds one row to
-that record, with the tool name and the arguments the tool declares. A site allows 120 requests a
+that record, with the tool name, the arguments the tool declares and, for datasets and records, what was
+read and how many. A call that was refused for lack of a scope adds no row. A site allows 120 requests a
 minute to `/mcp` from one address, and answers `429` with a `Retry-After` header after that.
 
 ## Stop an assistant from reading your data
