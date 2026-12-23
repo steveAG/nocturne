@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using Nocturne.API.Services.Identity;
 using Nocturne.Core.Contracts.V4.Repositories;
@@ -16,7 +15,7 @@ namespace Nocturne.API.Mcp.Tools;
 public sealed record GlucoseReading(DateTimeOffset Time, double Mgdl, double Mmol, string? Trend)
 {
     internal static GlucoseReading From(SensorGlucose reading) => new(
-        new DateTimeOffset(DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc)),
+        McpPaging.Utc(reading.Timestamp),
         ScaledRounding.Round(reading.Mgdl, 0),
         ScaledRounding.Round(reading.Mmol, 1),
         reading.Direction is null or GlucoseDirection.None ? null : reading.Direction.ToString());
@@ -84,16 +83,7 @@ public sealed class GlucoseTools(
         [Description("Readings to skip, for the next page. Defaults to 0.")] int offset = 0,
         CancellationToken cancellationToken = default)
     {
-        if (limit is < 1 or > MaxLimit)
-        {
-            throw new McpException($"'limit' must be between 1 and {MaxLimit}.");
-        }
-
-        if (offset < 0)
-        {
-            throw new McpException("'offset' may not be negative.");
-        }
-
+        McpPaging.Check(limit, MaxLimit, offset);
         var (start, end) = McpTimeRange.Resolve(from, to, DefaultSpan, MaxSpan, clock.GetUtcNow());
         var page = (await readings.GetTrustedAsync(start.UtcDateTime, end.UtcDateTime, limit, offset, descending: true, cancellationToken))
             .Select(GlucoseReading.From);

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using Nocturne.API.Extensions;
 using Nocturne.API.Services.Analytics;
@@ -64,24 +63,15 @@ public sealed class TreatmentTools(
         [Description("Treatments to skip, for the next page. Defaults to 0.")] int offset = 0,
         CancellationToken cancellationToken = default)
     {
-        if (limit is < 1 or > MaxLimit)
-        {
-            throw new McpException($"'limit' must be between 1 and {MaxLimit}.");
-        }
-
-        if (offset < 0)
-        {
-            throw new McpException("'offset' may not be negative.");
-        }
-
+        McpPaging.Check(limit, MaxLimit, offset);
         var (start, end) = McpTimeRange.Resolve(from, to, DefaultSpan, MaxSpan, clock.GetUtcNow());
         var granted = httpContext.HttpContext?.GetGrantedScopes() ?? new HashSet<string>();
         var read = await records.ReadAsync(Kinds, granted, start.UtcDateTime, end.UtcDateTime, cancellationToken);
 
         var all = read.Boluses
-            .Select(bolus => new Treatment(Utc(bolus.Timestamp), "bolus", bolus.Delivered ?? bolus.Insulin, bolus.Automatic, null, null))
-            .Concat(read.CarbIntakes.Select(carbs => new Treatment(Utc(carbs.Timestamp), "carbs", null, null, carbs.Carbs, null)))
-            .Concat(read.Notes.Select(note => new Treatment(Utc(note.Timestamp), "note", null, null, null, note.Text)))
+            .Select(bolus => new Treatment(McpPaging.Utc(bolus.Timestamp), "bolus", bolus.Delivered ?? bolus.Insulin, bolus.Automatic, null, null))
+            .Concat(read.CarbIntakes.Select(carbs => new Treatment(McpPaging.Utc(carbs.Timestamp), "carbs", null, null, carbs.Carbs, null)))
+            .Concat(read.Notes.Select(note => new Treatment(McpPaging.Utc(note.Timestamp), "note", null, null, null, note.Text)))
             .OrderByDescending(treatment => treatment.Time)
             .ToList();
         var page = McpPaging.Fit(all.Skip(offset).Take(limit));
@@ -89,7 +79,4 @@ public sealed class TreatmentTools(
 
         return new TreatmentPage(start, end, all.Count, offset, next is not null, next, read.Limited.Count > 0, page);
     }
-
-    private static DateTimeOffset Utc(DateTime timestamp) =>
-        new(DateTime.SpecifyKind(timestamp, DateTimeKind.Utc));
 }

@@ -170,13 +170,10 @@ internal sealed class RecordTools(
         var meals = McpPaging.Fit(page.Select(m => ToMeal(m, food)));
         page = page.Take(meals.Count).ToList();
 
-        if (page.Count > 0)
+        Record(ReportReadCategory.Treatments, page.Count);
+        if (food)
         {
-            readLog.Record(ReportReadCategory.Treatments, page.Count);
-            if (food && page.Any(m => m.Foods.Length > 0 || m.ConnectorEntries.Length > 0))
-            {
-                readLog.Record(ReportReadCategory.Foods, page.Sum(m => m.Foods.Length + m.ConnectorEntries.Length));
-            }
+            Record(ReportReadCategory.Foods, page.Sum(m => m.Foods.Length + m.ConnectorEntries.Length));
         }
 
         WithheldField[] withheld = food

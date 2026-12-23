@@ -147,15 +147,7 @@ internal sealed class DatasetTools(
         [Description("Rows to skip, for the next page. Defaults to 0.")] int offset = 0,
         CancellationToken cancellationToken = default)
     {
-        if (limit is < 1 or > MaxLimit)
-        {
-            throw new McpException($"'limit' must be between 1 and {MaxLimit}.");
-        }
-
-        if (offset < 0)
-        {
-            throw new McpException("'offset' may not be negative.");
-        }
+        McpPaging.Check(limit, MaxLimit, offset);
 
         var granted = Granted();
         var found = Find(dataset, granted);

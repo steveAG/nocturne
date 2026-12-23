@@ -58,7 +58,7 @@ public sealed class DeviceTools(
             loop is null
                 ? null
                 : new LoopStatus(
-                    Utc(loop.Timestamp),
+                    McpPaging.Utc(loop.Timestamp),
                     loop.AidAlgorithm.ToString(),
                     loop.Iob,
                     loop.Cob,
@@ -68,7 +68,7 @@ public sealed class DeviceTools(
             pump is null
                 ? null
                 : new PumpStatus(
-                    Utc(pump.Timestamp),
+                    McpPaging.Utc(pump.Timestamp),
                     pump.Manufacturer,
                     pump.Model,
                     pump.Reservoir,
@@ -79,9 +79,6 @@ public sealed class DeviceTools(
                     pump.Iob),
             uploader is null
                 ? null
-                : new UploaderStatus(Utc(uploader.Timestamp), uploader.Name, uploader.Battery, uploader.IsCharging));
+                : new UploaderStatus(McpPaging.Utc(uploader.Timestamp), uploader.Name, uploader.Battery, uploader.IsCharging));
     }
-
-    private static DateTimeOffset Utc(DateTime timestamp) =>
-        new(DateTime.SpecifyKind(timestamp, DateTimeKind.Utc));
 }
