@@ -66,7 +66,7 @@ public static class McpScopeFilters
         }
 
         var dataset = context.Services!.GetRequiredService<McpDatasets>().Find(name.GetString());
-        return dataset is null || McpDatasets.IsPermitted(dataset, granted) ? null : McpDatasets.Refusal(dataset);
+        return dataset is null || McpDatasets.IsPermitted(dataset, granted) ? null : McpDatasets.Refusal(dataset, granted);
     }
 
     private static IReadOnlySet<string> GrantedScopes(IServiceProvider? services) =>

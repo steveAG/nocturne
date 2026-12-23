@@ -123,15 +123,15 @@ needs it, and a call for it fails.
 | `get_loop_history` | What the automated insulin delivery system reported, cycle by cycle | `devices.read` |
 | `get_patient_devices` | The pumps, sensors and meters in your record | `devices.read` |
 | `list_datasets` | The datasets the token can read, with their fields and units | any dataset's scope |
-| `query_dataset` | The rows of one dataset over a time range | the dataset's scope |
+| `query_dataset` | The rows of one dataset over a time range | the dataset's scope; `reports.read` too for what Nocturne computes |
 
 The datasets are the ones the report builder draws tables and figures from. They include these:
 
 | Scope | Data |
 | --- | --- |
-| `glucose.read` | Readings, daily and hourly summaries, meter readings, lows and highs, lab and estimated HbA1c |
-| `treatments.read` | Treatments, basal delivery, meal habits, and pump, override and activity periods |
-| `devices.read` | Infusion site and sensor changes, system events, device status, automated delivery use |
+| `glucose.read` | Readings, meter readings, lab HbA1c |
+| `treatments.read` | Treatments, basal delivery, and pump, override and activity periods |
+| `devices.read` | Infusion site and sensor changes, system events, device status |
 | `therapy.read` | Body weight, body fat and lean mass |
 | `food.read` | Fluid intake |
 | `heartrate.read` | Heart rate |
@@ -139,6 +139,12 @@ The datasets are the ones the report builder draws tables and figures from. They
 | `sleep.read` | Sleep sessions, stages and overnight measurements |
 | `alerts.read` | Alerts, trackers and do-not-disturb periods |
 | `reports.read` | Goals |
+
+Figures that Nocturne computes need `reports.read` as well as the scope of the data they come from.
+These are the statistics, daily and hourly summaries, profiles, distributions, comparisons, estimated
+HbA1c, lows and highs, meal habits, settings evidence, automated delivery use and the event datasets.
+Without `reports.read` the assistant can read stored records, in their table view. It gets no figure
+views and no summary of a read, and the answer lists `summary` as left out.
 
 Some fields of a dataset need a second scope. For example, insulin on board in the glucose series
 needs `treatments.read`. Without it the assistant still gets the glucose, and the answer names the
@@ -154,7 +160,8 @@ A scope can cover more than its name suggests:
 - `devices.read` covers the names and models of your devices and what your loop predicted.
 
 Every tool limits the number of records it returns, and tools over a time range limit the range. Ask for a shorter range or
-a next page if an answer is cut short. Times are in UTC. A dataset gives glucose in your site's unit,
+a next page if an answer is cut short. A page also ends early when its records are large, so that the
+answer stays within what the assistant accepts, and `nextOffset` says where to continue. Times are in UTC. A dataset gives glucose in your site's unit,
 and each answer names its units.
 
 Some things the server does not give an assistant: your account and sign-in details, site
