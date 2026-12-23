@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Nocturne.Core.Constants;
+using Nocturne.Core.Models.Authorization;
 using Nocturne.Core.Models.V4;
 
 namespace Nocturne.Infrastructure.Data.Entities;
@@ -108,6 +109,22 @@ public class TenantEntity : ISystemTimestamped
     /// </summary>
     [Column("allow_public_docs")]
     public bool AllowPublicDocs { get; set; }
+
+    /// <inheritdoc cref="OAuthRedirectRules.Presets"/>
+    [Column("oauth_redirect_presets")]
+    public string[] OAuthRedirectPresetIds { get; set; } = [.. OAuthRedirectRules.Default.Presets];
+
+    /// <inheritdoc cref="OAuthRedirectRules.AllowLoopback"/>
+    [Column("oauth_allow_loopback_redirects")]
+    public bool OAuthAllowLoopbackRedirects { get; set; }
+
+    /// <inheritdoc cref="OAuthRedirectRules.Addresses"/>
+    [Column("oauth_redirect_addresses")]
+    public string[] OAuthRedirectAddresses { get; set; } = [];
+
+    /// <inheritdoc cref="OAuthRedirectRules.AllApps"/>
+    [Column("oauth_check_all_app_redirects")]
+    public bool OAuthCheckAllAppRedirects { get; set; }
 
     /// <summary>
     /// SHA-256 hex digest (<see cref="Security.CredentialHash.ShareToken"/>) of the unguessable

@@ -8104,6 +8104,24 @@ namespace Nocturne.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_reading_at");
 
+                    b.Property<bool>("OAuthAllowLoopbackRedirects")
+                        .HasColumnType("boolean")
+                        .HasColumnName("oauth_allow_loopback_redirects");
+
+                    b.Property<bool>("OAuthCheckAllAppRedirects")
+                        .HasColumnType("boolean")
+                        .HasColumnName("oauth_check_all_app_redirects");
+
+                    b.PrimitiveCollection<string[]>("OAuthRedirectAddresses")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("oauth_redirect_addresses");
+
+                    b.PrimitiveCollection<string[]>("OAuthRedirectPresetIds")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("oauth_redirect_presets");
+
                     b.Property<DateTime?>("OnboardingCompletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("onboarding_completed_at");

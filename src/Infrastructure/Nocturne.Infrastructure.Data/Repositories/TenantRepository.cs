@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nocturne.Core.Contracts.Multitenancy;
+using Nocturne.Core.Models.Authorization;
 using Nocturne.Core.Models.Demo;
 using Nocturne.Core.Models.Identity;
 using Nocturne.Infrastructure.Data.Entities;
@@ -215,6 +216,13 @@ public class TenantRepository : ITenantRepository
             entity.AllowAccessRequests = allowRequests;
         if (edit.AllowPublicDocs is { } allowDocs)
             entity.AllowPublicDocs = allowDocs;
+        if (edit.OAuthRedirects is { } redirects)
+        {
+            entity.OAuthRedirectPresetIds = [.. redirects.Presets];
+            entity.OAuthAllowLoopbackRedirects = redirects.AllowLoopback;
+            entity.OAuthRedirectAddresses = [.. redirects.Addresses];
+            entity.OAuthCheckAllAppRedirects = redirects.AllApps;
+        }
         if (edit.PatientRelationship is { } relationship)
             entity.PatientRelationship = relationship;
         if (edit.HandedOverAt is { } handedOver)
@@ -342,5 +350,12 @@ public class TenantRepository : ITenantRepository
                 tenant.DemoConfig.Kind,
                 tenant.DemoConfig.ClinicTeamId,
                 tenant.DemoConfig.NextVisitorResetAt),
-            tenant.SlugChangedAt);
+            tenant.SlugChangedAt)
+        {
+            OAuthRedirects = new(
+                tenant.OAuthRedirectPresetIds,
+                tenant.OAuthAllowLoopbackRedirects,
+                tenant.OAuthRedirectAddresses,
+                tenant.OAuthCheckAllAppRedirects),
+        };
 }

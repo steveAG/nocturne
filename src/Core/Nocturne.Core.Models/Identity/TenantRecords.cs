@@ -1,3 +1,4 @@
+using Nocturne.Core.Models.Authorization;
 using Nocturne.Core.Models.V4;
 
 namespace Nocturne.Core.Models.Identity;
@@ -36,7 +37,11 @@ public sealed record TenantRecord(
     DateTime SysCreatedAt,
     DateTime SysUpdatedAt,
     DemoTenantConfig? DemoConfig,
-    DateTime? SlugChangedAt = null);
+    DateTime? SlugChangedAt = null)
+{
+    /// <summary>Which OAuth redirect addresses may receive access to the tenant.</summary>
+    public OAuthRedirectRules OAuthRedirects { get; init; } = OAuthRedirectRules.Default;
+}
 
 /// <summary>A demo tenant's operational state, which survives its resets.</summary>
 /// <param name="Kind">A <see cref="Demo.DemoTenantKind"/>.</param>
@@ -80,6 +85,7 @@ public sealed record TenantEdit(
     bool? IsDemo = null,
     bool? AllowAccessRequests = null,
     bool? AllowPublicDocs = null,
+    OAuthRedirectRules? OAuthRedirects = null,
     PatientRelationship? PatientRelationship = null,
     DateTime? HandedOverAt = null,
     string? DefaultGlucoseUnits = null,
