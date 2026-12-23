@@ -133,7 +133,7 @@ public class SessionCookieHandlerTests
 
     /// <summary>
     /// The claims the session overload of <see cref="IJwtService.GenerateAccessToken"/> can emit
-    /// (sub, name, email, roles, permission, sid, handoff, jti, iat, exp). A session JWT carrying only these is
+    /// (sub, name, email, roles, permission, sid, handoff, jti, iat, exp, aud). A session JWT carrying only these is
     /// the shape the handler accepts.
     /// </summary>
     private static readonly HashSet<string> SessionShapeClaims =
@@ -148,6 +148,8 @@ public class SessionCookieHandlerTests
         nameof(JwtClaims.JwtId),
         nameof(JwtClaims.IssuedAt),
         nameof(JwtClaims.ExpiresAt),
+        // Every token names one. The session path validates only the site's own.
+        nameof(JwtClaims.Audience),
     ];
 
     [Fact]
