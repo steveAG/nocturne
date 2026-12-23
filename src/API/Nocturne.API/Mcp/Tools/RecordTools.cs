@@ -65,6 +65,7 @@ internal sealed record MealPage(
     int Total,
     int Offset,
     bool HasMore,
+    int? NextOffset,
     bool Truncated,
     IReadOnlyList<WithheldField> Withheld,
     IReadOnlyList<Meal> Meals);
@@ -92,6 +93,7 @@ internal sealed record BolusCalculationPage(
     int Total,
     int Offset,
     bool HasMore,
+    int? NextOffset,
     IReadOnlyList<BolusCalculationRecord> Calculations);
 
 /// <summary>One sensor calibration.</summary>
@@ -103,6 +105,7 @@ internal sealed record CalibrationPage(
     int Total,
     int Offset,
     bool HasMore,
+    int? NextOffset,
     IReadOnlyList<CalibrationRecord> Calibrations);
 
 /// <summary>What an automated insulin delivery system reported in one cycle. Glucose is in mg/dL.</summary>
@@ -130,6 +133,7 @@ internal sealed record LoopHistory(
     int Total,
     int Offset,
     bool HasMore,
+    int? NextOffset,
     IReadOnlyList<LoopCycle> Cycles);
 
 /// <summary>Tools that read records no dataset carries.</summary>
@@ -154,7 +158,7 @@ internal sealed class RecordTools(
     public async Task<MealPage> GetMeals(
         [Description("Start of the range, ISO 8601 with offset. Defaults to 24 hours before 'to'.")] DateTimeOffset? from = null,
         [Description("End of the range, ISO 8601 with offset. Defaults to now.")] DateTimeOffset? to = null,
-        [Description("Meals per page, 1 to 200. Defaults to 50.")] int limit = DefaultLimit,
+        [Description("Meals per page, 1 to 200. Defaults to 50. A page of large meals holds fewer; continue from nextOffset.")] int limit = DefaultLimit,
         [Description("Meals to skip, for the next page. Defaults to 0.")] int offset = 0,
         CancellationToken cancellationToken = default)
     {
@@ -163,6 +167,8 @@ internal sealed class RecordTools(
         var food = httpContext.HttpContext is { } http && Scope.Satisfies(http.GetGrantedScopes(), Scope.FoodRead);
         var all = await mealReads.GetMealsAsync(start.UtcDateTime, end.UtcDateTime, null, cancellationToken);
         var page = all.Skip(offset).Take(limit).ToList();
+        var meals = McpPaging.Fit(page.Select(m => ToMeal(m, food)));
+        page = page.Take(meals.Count).ToList();
 
         if (page.Count > 0)
         {
@@ -176,7 +182,8 @@ internal sealed class RecordTools(
         WithheldField[] withheld = food
             ? []
             : [new("carbs.foodType", Scope.FoodRead), new("foods.name", Scope.FoodRead), new("foods.portionNutrition", Scope.FoodRead), new("diaryEntries", Scope.FoodRead)];
-        return new MealPage(start, end, all.Count, offset, offset + page.Count < all.Count, false, withheld, page.Select(m => ToMeal(m, food)).ToList());
+        var next = McpPaging.Next(offset, meals.Count, all.Count);
+        return new MealPage(start, end, all.Count, offset, next is not null, next, false, withheld, meals);
     }
 
     private static Meal ToMeal(MealEvent meal, bool food) => new(
@@ -213,7 +220,7 @@ internal sealed class RecordTools(
     public async Task<BolusCalculationPage> GetBolusCalculations(
         [Description("Start of the range, ISO 8601 with offset. Defaults to 24 hours before 'to'.")] DateTimeOffset? from = null,
         [Description("End of the range, ISO 8601 with offset. Defaults to now.")] DateTimeOffset? to = null,
-        [Description("Records per page, 1 to 200. Defaults to 50.")] int limit = DefaultLimit,
+        [Description("Records per page, 1 to 200. Defaults to 50. A page holds fewer when they would not fit; continue from nextOffset.")] int limit = DefaultLimit,
         [Description("Records to skip, for the next page. Defaults to 0.")] int offset = 0,
         CancellationToken cancellationToken = default)
     {
@@ -235,10 +242,11 @@ internal sealed class RecordTools(
                 c.InsulinProgrammed,
                 c.SplitNow,
                 c.SplitExt,
-                c.PreBolus))
-            .ToList();
-        Record(ReportReadCategory.Treatments, page.Count);
-        return new BolusCalculationPage(start, end, total, offset, offset + page.Count < total, page);
+                c.PreBolus));
+        var fit = McpPaging.Fit(page);
+        Record(ReportReadCategory.Treatments, fit.Count);
+        var next = McpPaging.Next(offset, fit.Count, total);
+        return new BolusCalculationPage(start, end, total, offset, next is not null, next, fit);
     }
 
     [McpServerTool(Name = McpToolRegistry.Calibrations, Title = "Sensor calibrations", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -246,7 +254,7 @@ internal sealed class RecordTools(
     public async Task<CalibrationPage> GetCalibrations(
         [Description("Start of the range, ISO 8601 with offset. Defaults to 14 days before 'to'.")] DateTimeOffset? from = null,
         [Description("End of the range, ISO 8601 with offset. Defaults to now.")] DateTimeOffset? to = null,
-        [Description("Records per page, 1 to 200. Defaults to 50.")] int limit = DefaultLimit,
+        [Description("Records per page, 1 to 200. Defaults to 50. A page holds fewer when they would not fit; continue from nextOffset.")] int limit = DefaultLimit,
         [Description("Records to skip, for the next page. Defaults to 0.")] int offset = 0,
         CancellationToken cancellationToken = default)
     {
@@ -254,10 +262,11 @@ internal sealed class RecordTools(
         var (start, end) = McpTimeRange.Resolve(from, to, TimeSpan.FromDays(14), TimeSpan.FromDays(366), clock.GetUtcNow());
         var total = await calibrations.CountAsync(start.UtcDateTime, end.UtcDateTime, null, null, cancellationToken);
         var page = (await calibrations.GetAsync(start.UtcDateTime, end.UtcDateTime, null, null, limit, offset, true, cancellationToken))
-            .Select(c => new CalibrationRecord(McpPaging.Utc(c.Timestamp), c.Slope, c.Intercept, c.Scale))
-            .ToList();
-        Record(ReportReadCategory.Glucose, page.Count);
-        return new CalibrationPage(start, end, total, offset, offset + page.Count < total, page);
+            .Select(c => new CalibrationRecord(McpPaging.Utc(c.Timestamp), c.Slope, c.Intercept, c.Scale));
+        var fit = McpPaging.Fit(page);
+        Record(ReportReadCategory.Glucose, fit.Count);
+        var next = McpPaging.Next(offset, fit.Count, total);
+        return new CalibrationPage(start, end, total, offset, next is not null, next, fit);
     }
 
     [McpServerTool(Name = McpToolRegistry.LoopHistory, Title = "Loop history", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -265,7 +274,7 @@ internal sealed class RecordTools(
     public async Task<LoopHistory> GetLoopHistory(
         [Description("Start of the range, ISO 8601 with offset. Defaults to 6 hours before 'to'.")] DateTimeOffset? from = null,
         [Description("End of the range, ISO 8601 with offset. Defaults to now.")] DateTimeOffset? to = null,
-        [Description("Cycles per page, 1 to 500. Defaults to 100.")] int limit = 100,
+        [Description("Cycles per page, 1 to 500. Defaults to 100. A page holds fewer when they would not fit; continue from nextOffset.")] int limit = 100,
         [Description("Cycles to skip, for the next page. Defaults to 0.")] int offset = 0,
         CancellationToken cancellationToken = default)
     {
@@ -289,10 +298,11 @@ internal sealed class RecordTools(
                 s.ClosedLoop,
                 s.EnactedRate,
                 s.EnactedDuration,
-                s.EnactedBolusVolume))
-            .ToList();
-        Record(ReportReadCategory.DeviceStatus, page.Count);
-        return new LoopHistory(start, end, total, offset, offset + page.Count < total, page);
+                s.EnactedBolusVolume));
+        var fit = McpPaging.Fit(page);
+        Record(ReportReadCategory.DeviceStatus, fit.Count);
+        var next = McpPaging.Next(offset, fit.Count, total);
+        return new LoopHistory(start, end, total, offset, next is not null, next, fit);
     }
 
     private void Record(string category, int count)

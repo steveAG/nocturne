@@ -59,7 +59,8 @@ internal sealed record DatasetList(IReadOnlyList<DatasetInfo> Datasets);
 /// <param name="Rows">The rows of this page. A null value was not recorded.</param>
 /// <param name="TotalRows">Rows the server returned for the range.</param>
 /// <param name="Offset">Rows skipped before this page.</param>
-/// <param name="HasMore">Whether another page follows; ask again with a larger <c>offset</c>.</param>
+/// <param name="HasMore">Whether another page follows.</param>
+/// <param name="NextOffset">The <c>offset</c> of the next page, or null when there is none.</param>
 /// <param name="Truncated">Whether the rows are not every record of the range, because the server cut or combined them; the summary says how.</param>
 /// <param name="IntervalMinutes">The minutes each row spans when records were combined into slots, or null.</param>
 /// <param name="LimitedToLast24Hours">Whether the range was cut because this token reads only the last 24 hours.</param>
@@ -78,6 +79,7 @@ internal sealed record DatasetPage(
     int TotalRows,
     int Offset,
     bool HasMore,
+    int? NextOffset,
     bool Truncated,
     int? IntervalMinutes,
     bool LimitedToLast24Hours,
@@ -140,7 +142,7 @@ internal sealed class DatasetTools(
         [Description("table, stat_tiles (figures over the whole range) or comparison, of those the dataset offers. Defaults to table where offered.")] string? view = null,
         [Description("The dataset's own parameters, as list_datasets describes them.")] Dictionary<string, JsonElement>? parameters = null,
         [Description("Field names to read. Defaults to every field the token reads, except those a dataset gives only on request.")] string[]? columns = null,
-        [Description("Rows per page, 1 to 500. Defaults to 200.")] int limit = DefaultLimit,
+        [Description("Rows per page, 1 to 500. Defaults to 200. A page of wide rows holds fewer; continue from nextOffset.")] int limit = DefaultLimit,
         [Description("Rows to skip, for the next page. Defaults to 0.")] int offset = 0,
         CancellationToken cancellationToken = default)
     {
@@ -197,9 +199,7 @@ internal sealed class DatasetTools(
             .DistinctBy(w => w.Field)
             .ToList();
         var zone = report.TimeZone is { } id ? TimeZoneInfo.FindSystemTimeZoneById(id) : TimeZoneInfo.Utc;
-        var rows = panel.Rows.Skip(offset).Take(limit).Select(row => Readable(row, panel.Fields, zone)).ToList();
-
-        return new DatasetPage(
+        var page = new DatasetPage(
             found.Name,
             view,
             DateTimeOffset.FromUnixTimeMilliseconds(panel.Window.From),
@@ -207,16 +207,23 @@ internal sealed class DatasetTools(
             report.TimeZone,
             report.Units,
             panel.Fields.Select(Describe).ToList(),
-            rows,
+            [],
             panel.Rows.Count,
             offset,
-            offset + rows.Count < panel.Rows.Count,
+            false,
+            null,
             panel.Resolution?.Downsampled ?? false,
             panel.Resolution is { IntervalMinutes: > 0 } resolution ? resolution.IntervalMinutes : null,
             panel.Limited,
             withheld,
             panel.Cohorts.Count == 0 ? null : panel.Cohorts.Select(c => $"{c.Number}: {c.Label}").ToList(),
             panel.Summary);
+
+        var rows = McpPaging.Fit(
+            panel.Rows.Skip(offset).Take(limit).Select(row => Readable(row, panel.Fields, zone)),
+            McpPaging.MaxResultCharacters - McpPaging.Size(page));
+        var next = McpPaging.Next(offset, rows.Count, panel.Rows.Count);
+        return page with { Rows = rows, HasMore = next is not null, NextOffset = next };
     }
 
     private IReadOnlySet<string> Granted() => httpContext.HttpContext?.GetGrantedScopes() ?? new HashSet<string>();

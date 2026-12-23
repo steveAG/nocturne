@@ -26,7 +26,8 @@ public sealed record Treatment(
 /// <param name="To">End of the range, in UTC.</param>
 /// <param name="Total">Treatments in the range.</param>
 /// <param name="Offset">Treatments skipped before this page.</param>
-/// <param name="HasMore">Whether another page follows; ask again with a larger <c>offset</c>.</param>
+/// <param name="HasMore">Whether another page follows.</param>
+/// <param name="NextOffset">The <c>offset</c> of the next page, or null when there is none.</param>
 /// <param name="Truncated">Whether the range held more than the server reads at once, so only the newest are counted.</param>
 /// <param name="Treatments">The treatments of this page.</param>
 public sealed record TreatmentPage(
@@ -35,6 +36,7 @@ public sealed record TreatmentPage(
     int Total,
     int Offset,
     bool HasMore,
+    int? NextOffset,
     bool Truncated,
     IReadOnlyList<Treatment> Treatments);
 
@@ -54,7 +56,7 @@ public sealed class TreatmentTools(
         [TreatmentRecordKind.Bolus, TreatmentRecordKind.Carbs, TreatmentRecordKind.Note];
 
     [McpServerTool(Name = McpToolRegistry.Treatments, Title = "Treatments", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Insulin boluses (units, and whether automatic), carbohydrate entries (grams) and notes logged in a time range, newest first. The range defaults to the last 24 hours and may be up to 31 days. At most 200 treatments come back per call; when hasMore is true, call again with a larger offset. Describes logged data only and gives no dosing or treatment advice.")]
+    [Description("Insulin boluses (units, and whether automatic), carbohydrate entries (grams) and notes logged in a time range, newest first. The range defaults to the last 24 hours and may be up to 31 days. At most 200 treatments come back per call, fewer when their notes are long; when hasMore is true, call again with offset set to nextOffset. Describes logged data only and gives no dosing or treatment advice.")]
     public async Task<TreatmentPage> GetTreatments(
         [Description("Start of the range, ISO 8601 with offset. Defaults to 24 hours before 'to'.")] DateTimeOffset? from = null,
         [Description("End of the range, ISO 8601 with offset. Defaults to now.")] DateTimeOffset? to = null,
@@ -82,9 +84,10 @@ public sealed class TreatmentTools(
             .Concat(read.Notes.Select(note => new Treatment(Utc(note.Timestamp), "note", null, null, null, note.Text)))
             .OrderByDescending(treatment => treatment.Time)
             .ToList();
-        var page = all.Skip(offset).Take(limit).ToList();
+        var page = McpPaging.Fit(all.Skip(offset).Take(limit));
+        var next = McpPaging.Next(offset, page.Count, all.Count);
 
-        return new TreatmentPage(start, end, all.Count, offset, offset + page.Count < all.Count, read.Limited.Count > 0, page);
+        return new TreatmentPage(start, end, all.Count, offset, next is not null, next, read.Limited.Count > 0, page);
     }
 
     private static DateTimeOffset Utc(DateTime timestamp) =>

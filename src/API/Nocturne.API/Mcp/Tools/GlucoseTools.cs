@@ -33,7 +33,8 @@ public sealed record CurrentGlucose(GlucoseReading? Reading, int? MinutesAgo, st
 /// <param name="To">End of the range, in UTC.</param>
 /// <param name="Total">Readings in the whole range.</param>
 /// <param name="Offset">Readings skipped before this page.</param>
-/// <param name="HasMore">Whether another page follows; ask again with a larger <c>offset</c>.</param>
+/// <param name="HasMore">Whether another page follows.</param>
+/// <param name="NextOffset">The <c>offset</c> of the next page, or null when there is none.</param>
 /// <param name="Readings">The readings of this page.</param>
 public sealed record GlucoseReadings(
     DateTimeOffset From,
@@ -41,6 +42,7 @@ public sealed record GlucoseReadings(
     int Total,
     int Offset,
     bool HasMore,
+    int? NextOffset,
     IReadOnlyList<GlucoseReading> Readings);
 
 /// <summary>Tools that read sensor glucose.</summary>
@@ -74,7 +76,7 @@ public sealed class GlucoseTools(
     }
 
     [McpServerTool(Name = McpToolRegistry.GlucoseReadings, Title = "Glucose readings", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Sensor glucose readings in a time range, newest first, each in mg/dL and mmol/L with the sensor's trend direction. The range defaults to the last 3 hours and may be up to 31 days. At most 500 readings come back per call; when hasMore is true, call again with a larger offset. Describes data only and gives no dosing or treatment advice.")]
+    [Description("Sensor glucose readings in a time range, newest first, each in mg/dL and mmol/L with the sensor's trend direction. The range defaults to the last 3 hours and may be up to 31 days. At most 500 readings come back per call; when hasMore is true, call again with offset set to nextOffset. Describes data only and gives no dosing or treatment advice.")]
     public async Task<GlucoseReadings> GetGlucoseReadings(
         [Description("Start of the range, ISO 8601 with offset. Defaults to 3 hours before 'to'.")] DateTimeOffset? from = null,
         [Description("End of the range, ISO 8601 with offset. Defaults to now.")] DateTimeOffset? to = null,
@@ -94,16 +96,12 @@ public sealed class GlucoseTools(
 
         var (start, end) = McpTimeRange.Resolve(from, to, DefaultSpan, MaxSpan, clock.GetUtcNow());
         var page = (await readings.GetTrustedAsync(start.UtcDateTime, end.UtcDateTime, limit, offset, descending: true, cancellationToken))
-            .Select(GlucoseReading.From)
-            .ToList();
+            .Select(GlucoseReading.From);
+        var fit = McpPaging.Fit(page);
         var total = await readings.CountTrustedAsync(start.UtcDateTime, end.UtcDateTime, cancellationToken);
 
-        return new GlucoseReadings(
-            start,
-            end,
-            total,
-            offset,
-            offset + page.Count < total,
-            page);
+        var next = McpPaging.Next(offset, fit.Count, total);
+
+        return new GlucoseReadings(start, end, total, offset, next is not null, next, fit);
     }
 }
