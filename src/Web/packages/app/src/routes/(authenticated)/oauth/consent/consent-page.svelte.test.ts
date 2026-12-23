@@ -207,13 +207,14 @@ describe("choosing what to approve", () => {
     await expect.element(box(readings)).toBeChecked();
     await expect.element(box(treatments)).toBeChecked();
     await expect.element(box(therapy)).not.toBeChecked();
-    const carryOn = browserPage.getByRole("button", { name: "Continue without the new permissions" });
-    expect((await approved(carryOn)).scope).toBe("glucose.read treatments.read");
+    await box(treatments).click();
+    const carryOn = browserPage.getByRole("button", { name: "Continue with the ticked permissions" });
+    expect((await approved(carryOn)).scope).toBe("glucose.read");
   });
 
   it("names what the button does while none of the newly requested scopes is ticked", async () => {
     ask("glucose.read therapy.read", "glucose.read");
-    const carryOn = browserPage.getByRole("button", { name: "Continue without the new permissions" });
+    const carryOn = browserPage.getByRole("button", { name: "Continue with the ticked permissions" });
     await expect.element(carryOn).toBeEnabled();
     await expect.element(approve()).not.toBeInTheDocument();
 

@@ -396,7 +396,7 @@
                   <Loader2 class="mr-2 h-4 w-4 animate-spin" />
                 {/if}
                 {#if addsNothing}
-                  Continue without the new permissions
+                  Continue with the ticked permissions
                 {:else}
                   Approve
                 {/if}
