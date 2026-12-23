@@ -102,7 +102,13 @@ public partial class McpEndpointIntegrationTests : ApiIntegrationTestBase
         return client;
     }
 
-    private static async Task<HttpResponseMessage> RpcAsync(HttpClient client, string method, object? parameters = null, int id = 1)
+    private static async Task<HttpResponseMessage> RpcAsync(HttpClient client, string method, object? parameters = null, int id = 1) =>
+        await client.SendAsync(Rpc(method, parameters, id));
+
+    private static HttpRequestMessage ToolCall(string tool, object arguments) =>
+        Rpc("tools/call", new { name = tool, arguments });
+
+    private static HttpRequestMessage Rpc(string method, object? parameters, int id = 1)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
@@ -113,7 +119,7 @@ public partial class McpEndpointIntegrationTests : ApiIntegrationTestBase
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        return await client.SendAsync(request);
+        return request;
     }
 
     /// <summary>The JSON-RPC message of a response, which the transport sends as JSON or as one server-sent event.</summary>

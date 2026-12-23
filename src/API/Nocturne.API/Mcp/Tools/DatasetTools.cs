@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using Nocturne.API.Extensions;
+using Nocturne.API.RateLimiting;
 using Nocturne.API.Reports;
 using Nocturne.Core.Models;
 using Nocturne.Core.Models.Authorization;
@@ -90,6 +91,7 @@ internal sealed class DatasetTools(
     McpDatasets datasets,
     ReportSpecValidator validator,
     ReportRenderer renderer,
+    CustomReportRunLimiter runs,
     IHttpContextAccessor httpContext,
     TimeProvider clock)
 {
@@ -182,6 +184,7 @@ internal sealed class DatasetTools(
             throw new McpException(string.Join(' ', validation.Errors.Select(e => e.ToString().Replace("panels[0].", string.Empty))));
         }
 
+        using var run = await runs.EnterAsync(httpContext, cancellationToken);
         var report = await renderer.RunAsync(validation.Spec!, cancellationToken);
         var panel = report.Panels[0];
         if (panel.Status != ReportPanelStatus.Ok)

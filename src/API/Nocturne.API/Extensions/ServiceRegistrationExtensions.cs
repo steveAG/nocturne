@@ -602,19 +602,17 @@ public static class ServiceRegistrationExtensions
 
             // A run that finds the tenant already running its limit waits its turn, oldest first, and
             // one past the queue is refused. A queued run has read nothing, so it holds only its
-            // request; the memory a run holds is what the limit bounds.
+            // request; the memory a run holds is what the limit bounds. The places are
+            // CustomReportRunLimiter's, which runs that are not endpoints take from too.
             options.AddPolicy(
                 CustomReportRunRateLimitPolicy,
                 context =>
-                    RateLimitPartition.GetConcurrencyLimiter(
-                        partitionKey: partitionKeys[CustomReportRunRateLimitPolicy](context),
-                        factory: _ => new ConcurrencyLimiterOptions
-                        {
-                            PermitLimit = CustomReportRunConcurrency,
-                            QueueLimit = CustomReportRunQueue,
-                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                        }
-                    )
+                {
+                    var runs = context.RequestServices.GetRequiredService<CustomReportRunLimiter>();
+                    return RateLimitPartition.Get(
+                        partitionKeys[CustomReportRunRateLimitPolicy](context),
+                        runs.Partition);
+                }
             );
 
             // Translation drafts: 60 per session per minute, sliding. Autosave
@@ -643,6 +641,7 @@ public static class ServiceRegistrationExtensions
                 context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : null,
                 ct));
         });
+        services.AddSingleton<CustomReportRunLimiter>();
         services.AddSingleton<DelegatedConnectorSyncLimiter>();
         services.AddSingleton<GuestActivationLimiter>();
         services.AddSingleton<TeamCreationLimiter>();

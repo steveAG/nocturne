@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using Nocturne.API.RateLimiting;
 using Nocturne.API.Services.Analytics;
 using Nocturne.Core.Constants;
 using Nocturne.Core.Contracts.V4.Repositories;
@@ -36,6 +37,8 @@ public sealed record GlucoseStatistics(
 public sealed class StatisticsTools(
     RangeAnalyticsReader analytics,
     IPatientRecordRepository patientRecords,
+    CustomReportRunLimiter runs,
+    IHttpContextAccessor httpContext,
     TimeProvider clock)
 {
     private static readonly TimeSpan DefaultSpan = TimeSpan.FromDays(14);
@@ -49,6 +52,7 @@ public sealed class StatisticsTools(
         CancellationToken cancellationToken = default)
     {
         var (start, end) = McpTimeRange.Resolve(from, to, DefaultSpan, MaxSpan, clock.GetUtcNow());
+        using var run = await runs.EnterAsync(httpContext, cancellationToken);
         var result = await analytics.ReadAsync(
             start.UtcDateTime,
             end.UtcDateTime,
