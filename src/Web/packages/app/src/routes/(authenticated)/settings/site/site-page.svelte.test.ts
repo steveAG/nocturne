@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   setPublicDocs: vi.fn(),
   getSubdomain: vi.fn(),
   changeSubdomain: vi.fn(),
+  getOAuthRedirects: vi.fn(),
+  setOAuthRedirects: vi.fn(),
 }));
 
 const settings: TenantSettingsDto = {
@@ -27,6 +29,8 @@ vi.mock("#lib/api/generated/tenantSettings.generated.remote.js", () => ({
   setPublicDocs: mocks.setPublicDocs,
   getSubdomain: mocks.getSubdomain,
   changeSubdomain: mocks.changeSubdomain,
+  getOAuthRedirects: mocks.getOAuthRedirects,
+  setOAuthRedirects: mocks.setOAuthRedirects,
 }));
 
 vi.mock("#lib/api/generated/myTenants.generated.remote.js", () => ({
@@ -47,6 +51,14 @@ describe("site details page", () => {
         address: "https://sam.example.org",
         baseDomain: "example.org",
         canChange: false,
+      }))
+    );
+    mocks.getOAuthRedirects.mockImplementation(() =>
+      remoteQuery(() => ({
+        presets: [],
+        allowLoopback: false,
+        addresses: [],
+        allApps: false,
       }))
     );
     mocks.setDisplayName.mockResolvedValue({ ...settings, displayName: "Sam's site" });

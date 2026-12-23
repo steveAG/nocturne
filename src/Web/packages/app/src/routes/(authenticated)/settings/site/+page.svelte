@@ -20,6 +20,7 @@
   import { remoteErrorMessage } from "#lib/api/remote-error.js";
   import { SHELL_DATA_KEY } from "#lib/constants/shell-data.js";
   import ApiReference from "#lib/components/settings/ApiReference.svelte";
+  import AppRedirects from "#lib/components/settings/AppRedirects.svelte";
   import SiteAddressCard from "#lib/components/tenants/SiteAddressCard.svelte";
 
   const MAX_NAME_LENGTH = 256;
@@ -153,6 +154,8 @@
 
     <SiteAddressCard createdAt={settings.sysCreatedAt} isDemo={!canRename} />
   {/if}
+
+  <AppRedirects />
 
   <ApiReference />
 </div>
