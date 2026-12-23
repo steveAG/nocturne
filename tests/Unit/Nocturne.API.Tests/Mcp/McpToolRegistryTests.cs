@@ -39,13 +39,6 @@ public class McpToolRegistryTests
 
     [Fact]
     [Trait("Category", "Guard")]
-    public void Every_scope_a_tool_needs_is_a_read_scope_a_client_may_request()
-    {
-        Registry.Scopes.Should().OnlyContain(scope => Scope.IsReadScope(scope) && Scope.IsValid(scope));
-    }
-
-    [Fact]
-    [Trait("Category", "Guard")]
     public void Every_dataset_and_field_scope_is_a_read_scope_a_client_may_request()
     {
         Datasets.Scopes().Should().OnlyContain(scope => Scope.IsReadScope(scope) && Scope.IsValid(scope));

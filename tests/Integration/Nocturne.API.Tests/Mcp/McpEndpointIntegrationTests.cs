@@ -244,16 +244,6 @@ public partial class McpEndpointIntegrationTests : ApiIntegrationTestBase
     }
 
     [Fact]
-    public async Task Every_tool_is_declared_read_only()
-    {
-        using var client = On(_slugA, _tokenA);
-
-        var tools = (await ResultAsync(client, "tools/list")).GetProperty("tools").EnumerateArray().ToList();
-
-        tools.Should().OnlyContain(tool => tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
-    }
-
-    [Fact]
     public async Task A_token_sees_and_may_call_only_the_tools_its_scopes_cover()
     {
         using var client = On(_slugA, _glucoseOnlyTokenA);

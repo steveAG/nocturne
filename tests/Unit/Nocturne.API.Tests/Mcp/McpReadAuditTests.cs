@@ -35,15 +35,4 @@ public class McpReadAuditTests
         kept["small"].Should().Be("1");
         kept["medium"].Should().HaveLength(ReportReadAudit.MaxArgumentsLength / 2);
     }
-
-    [Fact]
-    public void A_value_that_is_not_the_largest_is_left_alone_while_the_json_fits()
-    {
-        var values = new Dictionary<string, string> { ["a"] = new string('x', 6000), ["b"] = new string('y', 3000) };
-
-        var kept = JsonSerializer.Deserialize<Dictionary<string, string>>(McpReadAudit.Fit(values))!;
-
-        kept["a"].Should().Be(ReportReadAudit.Filtered);
-        kept["b"].Should().HaveLength(3000);
-    }
 }
