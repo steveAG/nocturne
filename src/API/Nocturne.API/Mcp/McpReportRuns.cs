@@ -8,9 +8,9 @@ namespace Nocturne.API.Mcp;
 internal static class McpReportRuns
 {
     public static async Task<RateLimitLease> EnterAsync(
-        this CustomReportRunLimiter runs, IHttpContextAccessor httpContext, CancellationToken cancellationToken)
+        this CustomReportRunLimiter runs, HttpContext context, CancellationToken cancellationToken)
     {
-        var lease = await runs.AcquireAsync(httpContext.HttpContext!, cancellationToken);
+        var lease = await runs.AcquireAsync(context, cancellationToken);
         if (lease.IsAcquired)
         {
             return lease;

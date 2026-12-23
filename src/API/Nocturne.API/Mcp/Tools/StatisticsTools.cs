@@ -52,7 +52,7 @@ public sealed class StatisticsTools(
         CancellationToken cancellationToken = default)
     {
         var (start, end) = McpTimeRange.Resolve(from, to, DefaultSpan, MaxSpan, clock.GetUtcNow());
-        using var run = await runs.EnterAsync(httpContext, cancellationToken);
+        using var run = await runs.EnterAsync(httpContext.HttpContext!, cancellationToken);
         var result = await analytics.ReadAsync(
             start.UtcDateTime,
             end.UtcDateTime,

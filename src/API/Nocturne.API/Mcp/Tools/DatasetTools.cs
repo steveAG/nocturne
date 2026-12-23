@@ -189,7 +189,7 @@ internal sealed class DatasetTools(
             throw new McpException(string.Join(' ', validation.Errors.Select(e => e.ToString().Replace("panels[0].", string.Empty))));
         }
 
-        using var run = await runs.EnterAsync(httpContext, cancellationToken);
+        using var run = await runs.EnterAsync(httpContext.HttpContext!, cancellationToken);
         var report = await renderer.RunAsync(validation.Spec!, cancellationToken);
         var panel = report.Panels[0];
         if (panel.Status != ReportPanelStatus.Ok)
