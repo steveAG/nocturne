@@ -31,13 +31,10 @@ public enum McpAccessDecision
 /// tool (<see cref="McpToolRegistry"/>).
 /// </summary>
 /// <remarks>
-/// The decision rests on what the request authenticated as, not on whether it sent an
-/// <c>Authorization</c> header: a session cookie that arrives with a junk bearer is still a cookie, so
-/// a page in a browser that holds one cannot drive the endpoint cross-site. Only a grant bound to this
-/// resource is issued such a token (<see cref="McpResource.BoundAudience"/>), and it is read-only. The
-/// tenant pin of an access token is enforced where the token is authenticated
-/// (<see cref="Middleware.Handlers.OAuthAccessTokenHandler"/>), so a token for another site reads as
-/// <see cref="McpAccessDecision.InvalidToken"/> here.
+/// The decision rests on what the request authenticated as, not on its <c>Authorization</c> header: a
+/// session cookie beside a junk bearer is still a cookie, so a browser that holds one cannot be made to
+/// drive the endpoint cross-site. <see cref="Middleware.Handlers.OAuthAccessTokenHandler"/> pins a token
+/// to its site, so a token for another site is <see cref="McpAccessDecision.InvalidToken"/> here.
 /// </remarks>
 public static class McpAccess
 {

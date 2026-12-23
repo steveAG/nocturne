@@ -6,7 +6,7 @@ namespace Nocturne.API.Mcp;
 /// The tools the MCP endpoint serves and what each needs. A dedicated tool needs one scope. The two
 /// dataset tools are permitted to a token that covers at least one dataset, and each dataset then
 /// needs its own scope (<see cref="McpDatasets"/>). <see cref="McpScopeFilters"/> enforces this for
-/// every call, so a tool declares no check of its own.
+/// every call.
 /// </summary>
 /// <remarks>
 /// A tool that is not listed here is refused. <c>McpToolRegistryTests</c> keeps this list and the

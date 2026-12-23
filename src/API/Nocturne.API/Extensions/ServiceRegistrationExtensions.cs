@@ -130,10 +130,7 @@ public static class ServiceRegistrationExtensions
     /// </summary>
     public const string WrappedPublicRateLimitPolicy = "wrapped-public";
 
-    /// <summary>
-    /// Rate-limiting policy for the MCP endpoint, which is mapped rather than a controller action,
-    /// so the mapping and the registration read the same value.
-    /// </summary>
+    /// <summary>Rate-limiting policy for the MCP endpoint.</summary>
     public const string McpRateLimitPolicy = "mcp";
 
     /// <summary>
@@ -247,10 +244,8 @@ public static class ServiceRegistrationExtensions
         // A press is a person at the screen holding a button, so a face gets a few presses for each
         // alarm, not the polling budget of NoAccountAlertsRateLimitPolicy.
         (ClockAlertActionsRateLimitPolicy, ClockAlertActionsPartitionKey, 30, TimeSpan.FromMinutes(1)),
-        // An assistant reads on a person's behalf: one question can fan out into a few tool calls,
-        // each a database read bounded by its tool's range. The partition is the tenant host and the
-        // client address, so one assistant cannot spend a household's budget on another address,
-        // and the limiter runs before authentication, so the key cannot read the token.
+        // One question to an assistant can fan out into several tool calls. The limiter runs before
+        // authentication, so the partition is the tenant host and client address, not the token.
         (McpRateLimitPolicy, McpPartitionKey, 120, TimeSpan.FromMinutes(1)),
     ];
 

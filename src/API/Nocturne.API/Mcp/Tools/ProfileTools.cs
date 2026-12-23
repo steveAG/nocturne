@@ -68,10 +68,8 @@ public sealed class ProfileTools(IActiveProfileSchedulesService schedules, TimeP
         AdjustmentOf(profile));
 
     /// <summary>
-    /// The adjustment the profile ran under. The schedules carry it only when
-    /// <see cref="ActiveProfileSchedules.AdjustmentApplied"/>; otherwise they are the base values, so the
-    /// adjustment is named beside them rather than left out, which would report base settings as the
-    /// ones in use during a percentage profile switch.
+    /// The adjustment the profile ran under, named even when the schedules are the base values, which
+    /// would otherwise read as the settings in use.
     /// </summary>
     internal static ProfileAdjustment? AdjustmentOf(ActiveProfileSchedules profile) =>
         profile.Percentage is null && profile.TimeshiftHours is null

@@ -18,7 +18,6 @@ namespace Nocturne.API.Mcp;
 /// </remarks>
 internal static class McpReadAudit
 {
-    /// <summary>Runs <paramref name="next"/> and records the call.</summary>
     internal static async ValueTask<CallToolResult> RunAsync(
         RequestContext<CallToolRequestParams> context,
         McpRequestHandler<CallToolRequestParams, CallToolResult> next,
@@ -42,10 +41,6 @@ internal static class McpReadAudit
         return result;
     }
 
-    /// <summary>
-    /// Queues the row of the call when the tenant audits reads. Nothing here stops the call: a
-    /// failure, to read the setting or to queue the row, is logged.
-    /// </summary>
     private static async Task RecordAsync(
         RequestContext<CallToolRequestParams> context,
         int status,
@@ -61,8 +56,7 @@ internal static class McpReadAudit
             var tool = context.Params?.Name ?? string.Empty;
             var arguments = DeclaredArguments(context.MatchedPrimitive, context.Params?.Arguments);
             var audit = services.GetRequiredService<IAuditContext>();
-            // A tool that records what it read, as a dataset read does, is audited under those categories and
-            // their count. A tool that records nothing is audited under its own name, with no count.
+            // A tool that records nothing in the read log is audited under its own name, with no count.
             var readLog = services.GetRequiredService<ReportReadLog>();
             var recorded = readLog.Datasets.Count > 0;
             if (!recorded)

@@ -30,14 +30,10 @@ namespace Nocturne.API.Controllers;
 /// The endpoints are <see cref="AllowAnonymousAttribute"/> and are consumed by OAuth clients during
 /// the dynamic discovery phase.
 /// <para>
-/// The OAuth authorization server metadata names the origin of the site a request resolved to as its
-/// issuer, because RFC 8414 section 3.3 requires it to equal the URL the document is fetched from and
-/// the MCP TypeScript SDK (2.6.0) rejects a mismatch. The OpenID configuration keeps
-/// <see cref="JwtOptions.Issuer"/>, as before: an id_token's <c>iss</c> must equal it, and this server
-/// issues none. That SDK reads the OpenID configuration only when the OAuth metadata answers 404 or
-/// another non-success status, which this server never does, so no client reaches it. A client that
-/// discovers through OpenID Connect alone would hold a document whose issuer is not its address
-/// (OpenID Connect Discovery section 4.3); none is known.
+/// The OAuth authorization server metadata names the origin of the resolved site as its issuer,
+/// which RFC 8414 section 3.3 requires to equal the URL the document is fetched from. The OpenID
+/// configuration keeps <see cref="JwtOptions.Issuer"/>, which an id_token's <c>iss</c> would have to
+/// equal; this server issues no id_token.
 /// </para>
 /// </remarks>
 /// <seealso cref="JwtOptions"/>
