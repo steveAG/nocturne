@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { satisfiesScope, satisfiesAllScopes } from "./scopes";
+import { satisfiesScope, satisfiesAllScopes, approvalIncludes } from "./scopes";
 
 describe("satisfiesScope", () => {
   it("accepts an exact grant", () => {
@@ -62,5 +62,21 @@ describe("satisfiesAllScopes", () => {
 
   it("is satisfied by an empty requirement", () => {
     expect(satisfiesAllScopes([], [])).toBe(true);
+  });
+});
+
+describe("approvalIncludes", () => {
+  it("gives a health alias's categories, therapy among them", () => {
+    expect(approvalIncludes(["health.read"], "therapy.read")).toBe(true);
+    expect(approvalIncludes(["health.readwrite"], "food.read")).toBe(true);
+    expect(approvalIncludes(["health.read"], "reports.read")).toBe(false);
+    expect(approvalIncludes(["health.read"], "therapy.readwrite")).toBe(false);
+  });
+
+  it("gives an alias only when every category of it is approved", () => {
+    expect(approvalIncludes(["health.readwrite"], "health.read")).toBe(true);
+    expect(approvalIncludes(["glucose.read"], "health.read")).toBe(false);
+    expect(approvalIncludes(["health.read"], "*")).toBe(false);
+    expect(approvalIncludes(["*"], "health.readwrite")).toBe(true);
   });
 });

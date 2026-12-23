@@ -7,7 +7,6 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import Shield from "@lucide/svelte/icons/shield";
-  import ShieldAlert from "@lucide/svelte/icons/shield-alert";
   import AlertTriangle from "@lucide/svelte/icons/triangle-alert";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Check from "@lucide/svelte/icons/check";
@@ -17,7 +16,9 @@
   import Globe from "@lucide/svelte/icons/globe";
   import { consentForm, getClientInfo } from "../oauth.remote";
   import { FormError, useSubmission } from "#lib/forms/index.js";
+  import { approvalIncludes } from "#lib/authorization/scopes.js";
   import { getOAuthScopeDescription } from "#lib/constants/oauth-scopes.js";
+  import { scopeCategories } from "#lib/constants/scope-labels.svelte.js";
   import { retainQuery } from "#lib/api/retain-query.svelte.js";
   import DeletionDisclosure from "#lib/components/auth/DeletionDisclosure.svelte";
   import SignInGate from "#lib/components/auth/SignInGate.svelte";
@@ -56,21 +57,58 @@
     }
   );
 
-  const scopes = $derived(scope.split(" ").filter(Boolean));
+  const scopes = $derived([...new Set(scope.split(" ").filter(Boolean))]);
   const appName = $derived(clientInfo.displayName ?? clientId);
 
-  /** Previously-approved scopes parsed from the query parameter. */
-  const existingScopeSet = $derived(new Set(existingScopes.split(" ").filter(Boolean)));
-  const hasExistingScopes = $derived(existingScopeSet.size > 0);
+  /**
+   * Previously-approved scopes parsed from the query parameter. Anyone can write that parameter, so
+   * it decides only the grouping and which boxes start ticked.
+   */
+  const existing = $derived(existingScopes.split(" ").filter(Boolean));
+  const hasExistingScopes = $derived(existing.length > 0);
 
   /** Scopes that are newly requested (not previously approved). */
-  const newScopes = $derived(scopes.filter((s: string) => !existingScopeSet.has(s)));
+  const newScopes = $derived(scopes.filter((s) => !approvalIncludes(existing, s)));
 
   /** Scopes that were previously approved. */
-  const previouslyApprovedScopes = $derived(scopes.filter((s: string) => existingScopeSet.has(s)));
+  const previouslyApprovedScopes = $derived(scopes.filter((s) => approvalIncludes(existing, s)));
 
   /** Whether this is a scope upgrade (has both new and existing scopes). */
   const isScopeUpgrade = $derived(hasExistingScopes && newScopes.length > 0);
+
+  /** The boxes the person has changed. */
+  let choices = $state<Record<string, boolean>>({});
+
+  /**
+   * A box the person has not changed starts ticked on a first consent. When the app already has a
+   * grant, only what that grant covers does, so approving again does not undo an earlier refusal.
+   */
+  const chosen = (s: string) => choices[s] ?? (!hasExistingScopes || approvalIncludes(existing, s));
+
+  /** Another chosen scope that gives `s` whatever its own box says. */
+  const includedIn = (s: string) =>
+    scopes.find((other) => other !== s && chosen(other) && approvalIncludes([other], s));
+
+  const ticked = (s: string) => chosen(s) || includedIn(s) !== undefined;
+
+  const approvedScope = $derived(scopes.filter(ticked).join(" "));
+
+  /** What the ticked scopes can delete, which can be less than what the app asked for. */
+  const deletionQuery = $derived(
+    clientId && approvedScope ? getClientInfo({ clientId, scope: approvedScope }) : null
+  );
+  retainQuery(() => deletionQuery);
+  const deletionAccess = $derived(deletionQuery?.current?.deletionAccess);
+
+  /** What a scope takes in, where its label does not say. */
+  function scopeDetail(s: string): string | undefined {
+    const category = scopeCategories().find((c) =>
+      [c.read, c.readwrite, c.full].some((x) => x === s)
+    );
+    return category && category.description !== getOAuthScopeDescription(s)
+      ? category.description
+      : undefined;
+  }
 
   /** State for the "limit to 24 hours" checkbox */
   let limitTo24Hours = $state(false);
@@ -89,8 +127,36 @@
   <title>Authorize {appName} - Nocturne</title>
 </svelte:head>
 
+{#snippet permission(s: string)}
+  {@const parent = includedIn(s)}
+  {@const detail = scopeDetail(s)}
+  <li class="flex items-start gap-3 text-sm">
+    <Checkbox
+      id="scope-{s}"
+      class="mt-0.5"
+      checked={ticked(s)}
+      disabled={parent !== undefined}
+      onCheckedChange={(value) => (choices[s] = value === true)}
+      aria-describedby={detail ? `scope-${s}-detail` : undefined}
+    />
+    <div class="space-y-1">
+      <Label for="scope-{s}" variant="option">
+        {getOAuthScopeDescription(s)}
+      </Label>
+      {#if detail}
+        <p id="scope-{s}-detail" class="text-xs text-muted-foreground">{detail}</p>
+      {/if}
+      {#if parent}
+        <p class="text-xs text-muted-foreground">
+          Included in "{getOAuthScopeDescription(parent)}"
+        </p>
+      {/if}
+    </div>
+  </li>
+{/snippet}
+
 <div class="flex min-h-screen items-center justify-center bg-background p-4">
-  {#if missingParams || clientInfoQuery?.error}
+  {#if missingParams || clientInfoQuery?.error || deletionQuery?.error}
     <Card.Root class="w-full max-w-md">
       <Card.Header class="space-y-1 text-center">
         <div
@@ -190,14 +256,9 @@
               <p class="text-sm font-medium text-foreground">New permissions requested</p>
             </div>
             <div class="rounded-md border border-warning/30 bg-warning/10 p-3">
-              <ul class="space-y-2">
-                {#each newScopes as s, i (i)}
-                  <li class="flex items-start gap-3 text-sm">
-                    <ShieldAlert class="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                    <span class="text-warning">
-                      {getOAuthScopeDescription(s)}
-                    </span>
-                  </li>
+              <ul class="space-y-3">
+                {#each newScopes as s (s)}
+                  {@render permission(s)}
                 {/each}
               </ul>
             </div>
@@ -205,43 +266,33 @@
 
           <!-- Previously approved section -->
           {#if previouslyApprovedScopes.length > 0}
-            <div class="opacity-60">
+            <div>
               <div class="mb-3 flex items-center gap-2">
                 <Check class="h-4 w-4 text-muted-foreground" />
                 <p class="text-sm font-medium text-muted-foreground">Previously approved</p>
               </div>
-              <ul class="space-y-2">
-                {#each previouslyApprovedScopes as s, i (i)}
-                  <li class="flex items-start gap-3 text-sm">
-                    <Check class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span class="text-muted-foreground">
-                      {getOAuthScopeDescription(s)}
-                    </span>
-                  </li>
+              <ul class="space-y-3">
+                {#each previouslyApprovedScopes as s (s)}
+                  {@render permission(s)}
                 {/each}
               </ul>
             </div>
           {/if}
         {:else}
-          <!-- First-time auth or no existing scopes: single list (current behavior) -->
+          <!-- First-time auth or no existing scopes: single list -->
           <div>
             <p class="mb-3 text-sm font-medium text-foreground">
               This application is requesting permission to:
             </p>
-            <ul class="space-y-2">
-              {#each scopes as s, i (i)}
-                <li class="flex items-start gap-3 text-sm">
-                  <Check class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  <span class="text-muted-foreground">
-                    {getOAuthScopeDescription(s)}
-                  </span>
-                </li>
+            <ul class="space-y-3">
+              {#each scopes as s (s)}
+                {@render permission(s)}
               {/each}
             </ul>
           </div>
         {/if}
 
-        <DeletionDisclosure access={clientInfo.deletionAccess} />
+        <DeletionDisclosure access={deletionAccess} />
 
         <Separator />
 
@@ -278,6 +329,10 @@
         {/each}
 
         <FormError issues={submission.error} />
+
+        {#if !approvedScope}
+          <p class="text-sm text-muted-foreground">Tick at least one permission to approve.</p>
+        {/if}
 
         {#if isHandedOffSession()}
           <SignInGate reason="Sign in again to approve or deny this app." />
@@ -317,7 +372,8 @@
             >
               <input {...approveForm.fields.client_id.as("hidden", clientId)} />
               <input {...approveForm.fields.redirect_uri.as("hidden", redirectUri)} />
-              <input {...approveForm.fields.scope.as("hidden", scope)} />
+              <input {...approveForm.fields.scope.as("hidden", approvedScope)} />
+              <input {...approveForm.fields.offered_scope.as("hidden", scopes.join(" "))} />
               <input {...approveForm.fields.state.as("hidden", oauthState)} />
               <input {...approveForm.fields.code_challenge.as("hidden", codeChallenge)} />
               <input {...approveForm.fields.resource.as("hidden", resource)} />
@@ -331,7 +387,7 @@
               <Button
                 type="submit"
                 class="w-full"
-                disabled={!!approveForm.pending || clientInfo.deletionAccess == null}
+                disabled={!!approveForm.pending || deletionAccess == null}
               >
                 {#if approveForm.pending}
                   <Loader2 class="mr-2 h-4 w-4 animate-spin" />

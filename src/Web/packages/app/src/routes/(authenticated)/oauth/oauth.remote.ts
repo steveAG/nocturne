@@ -110,6 +110,7 @@ const consentSchema = z.object({
   client_id: z.string().min(1),
   redirect_uri: z.string().min(1),
   scope: z.string().min(1),
+  offered_scope: z.string().optional(),
   state: z.string().optional(),
   code_challenge: z.string().min(1),
   approved: z.string(),
@@ -132,6 +133,9 @@ export const consentForm = form(consentSchema, async (data, issue) => {
   body.set("client_id", data.client_id);
   body.set("redirect_uri", data.redirect_uri);
   body.set("scope", data.scope);
+  if (data.offered_scope) {
+    body.set("offered_scope", data.offered_scope);
+  }
   body.set("state", data.state ?? "");
   body.set("code_challenge", data.code_challenge);
   body.set("approved", data.approved);

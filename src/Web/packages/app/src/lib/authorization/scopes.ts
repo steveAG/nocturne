@@ -34,6 +34,36 @@ export function satisfiesScope(granted: readonly string[], required: string): bo
   return EXTRA_IMPLICATIONS[required]?.some((scope) => granted.includes(scope)) ?? false;
 }
 
+/**
+ * The data categories the `health` aliases stand for, as the server's `Scope.Normalize` expands
+ * them.
+ */
+const HEALTH_CATEGORIES = [
+  "glucose",
+  "treatments",
+  "devices",
+  "therapy",
+  "heartrate",
+  "stepcount",
+  "sleep",
+  "food",
+];
+
+function expandAlias(scope: string): string[] {
+  if (scope !== "health.read" && scope !== "health.readwrite") return [scope];
+  const level = scope.slice("health.".length);
+  return HEALTH_CATEGORIES.map((category) => `${category}.${level}`);
+}
+
+/**
+ * Whether approving `approved` also gives `scope`, either side possibly an alias. For a consent
+ * screen, which lists what a client asked for before the server has expanded it.
+ */
+export function approvalIncludes(approved: readonly string[], scope: string): boolean {
+  const granted = approved.flatMap(expandAlias);
+  return expandAlias(scope).every((atom) => satisfiesScope(granted, atom));
+}
+
 /** Whether `granted` covers every scope in `required`. */
 export function satisfiesAllScopes(
   granted: readonly string[],

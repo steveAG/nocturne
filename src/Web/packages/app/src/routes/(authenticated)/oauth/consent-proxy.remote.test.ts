@@ -99,6 +99,25 @@ describe("the consent proxy", () => {
     expect(without.has("resource")).toBe(false);
   });
 
+  it("sends the scopes the page offered beside the approved ones", async () => {
+    request = new Request("https://dev.nocturne.example/oauth/consent", {
+      headers: { host: "dev.nocturne.example" },
+    });
+
+    try {
+      await (consentForm as unknown as Handler)(
+        { ...approval, offered_scope: "glucose.read therapy.read" },
+        { client_id: (m) => m }
+      );
+    } catch {
+      // the redirect it throws is the success path
+    }
+
+    const body = new URLSearchParams(sent[0].init.body as string);
+    expect(body.get("scope")).toBe("glucose.read");
+    expect(body.get("offered_scope")).toBe("glucose.read therapy.read");
+  });
+
   it("forwards a scheme even for a request that carries a bare host and no scheme header", async () => {
     request = new Request("https://dev.nocturne.example/oauth/consent", {
       headers: { host: "dev.nocturne.example" },

@@ -99,21 +99,21 @@ export function scopeCategories(): ScopeCategory[] {
   return [
     {
       label: readScopeName("glucose.read"),
-      description: "CGM readings and manual blood glucose entries",
+      description: "CGM readings, meter checks, calibrations and lab HbA1c results",
       group: "record",
       read: "glucose.read",
       readwrite: "glucose.readwrite",
     },
     {
       label: readScopeName("treatments.read"),
-      description: "Insulin doses, carb entries, and therapy events",
+      description: "Insulin doses, carb entries, notes, and exercise, illness and travel periods",
       group: "record",
       read: "treatments.read",
       readwrite: "treatments.readwrite",
     },
     {
       label: readScopeName("devices.read"),
-      description: "Pump, CGM, and phone status reports",
+      description: "Your devices, and pump, loop, CGM and phone status reports",
       group: "record",
       read: "devices.read",
       readwrite: "devices.readwrite",
@@ -141,7 +141,8 @@ export function scopeCategories(): ScopeCategory[] {
     },
     {
       label: readScopeName("food.read"),
-      description: "Food database entries and nutritional information",
+      description:
+        "Foods and their nutrition, food diary entries and fluid intake, alcohol included",
       group: "record",
       read: "food.read",
       readwrite: "food.readwrite",
@@ -167,7 +168,8 @@ export function scopeCategories(): ScopeCategory[] {
     },
     {
       label: readScopeName("therapy.read"),
-      description: "Basal rates, sensitivity factors, carb ratios, and targets",
+      description:
+        "Basal rates, sensitivity factors, carb ratios, targets, insulins, and body weight and composition",
       group: "therapy",
       read: "therapy.read",
       readwrite: "therapy.readwrite",
@@ -248,7 +250,8 @@ export function scopeCategories(): ScopeCategory[] {
     },
     {
       label: "All health data",
-      description: "Covers all the health categories",
+      description:
+        "Covers all the health categories, including therapy settings, body weight and food",
       group: "oauth",
       read: "health.read",
       readwrite: "health.readwrite",
