@@ -115,6 +115,10 @@ internal sealed record ReportPanelResult
     /// <summary>Fields left out because the token lacks their scope.</summary>
     public IReadOnlyList<ReportOmittedField> Omitted { get; init; } = [];
 
+    /// <summary>Rows left out because the token lacks their scope, by what names them; not part of the REST result.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<ReportOmittedField> WithheldRows { get; init; } = [];
+
     public ReportResolution? Resolution { get; init; }
 
     /// <summary>The web report that shows this panel's data, with its range and parameters; null where there is none.</summary>

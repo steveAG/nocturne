@@ -240,6 +240,11 @@ internal sealed class StateSpansDataset : ReportDataset<StateSpansParameters>
             Sentence = spans.Count == 0 ? "No state spans in this period." : $"{ReportFacts.Plural(spans.Count, "span")} in this period.",
             Context = $"{ReportFacts.Window(request.From, request.To, request.Clock)}. {ReportFacts.Plural(spans.Count, "span")}.",
             Resolution = new ReportResolution(0, 0, spans.Count, kept.Count, kept.Count < spans.Count),
+            WithheldRows = [.. withheld.Select(k => new ReportOmittedField($"kinds.{EnumWireNames<ReportSpanKind>.Of(k)}", ScopeOf(k))),
+                // Sleep shares the activity lane but has its own scope, so it can be missing from a lane that is drawn.
+                .. kinds.Contains(ReportSpanKind.Activity) && !withheld.Contains(ReportSpanKind.Activity) && !request.HasScope(Scope.SleepRead)
+                    ? [new ReportOmittedField("kinds.activity.sleep", Scope.SleepRead)]
+                    : Array.Empty<ReportOmittedField>()],
         };
     }
 

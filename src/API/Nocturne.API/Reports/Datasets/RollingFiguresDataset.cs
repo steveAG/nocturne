@@ -259,7 +259,13 @@ internal sealed class RollingFiguresDataset : ReportDataset<RollingFiguresParame
         if (!request.HasScope(source.Dataset.RequiredScope))
         {
             var refused = $"Not shown: the token does not hold the '{source.Dataset.RequiredScope}' scope that {source.Dataset.Name} needs.";
-            return new ReportDatasetOutput { Rows = [], Summary = $"{heading}.\n{refused}", Sentence = refused };
+            return new ReportDatasetOutput
+            {
+                Rows = [],
+                Summary = $"{heading}.\n{refused}",
+                Sentence = refused,
+                WithheldRows = [new("source", source.Dataset.RequiredScope)],
+            };
         }
 
         if (request.HistoryClamped)

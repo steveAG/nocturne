@@ -479,6 +479,10 @@ internal sealed record ReportDatasetOutput
     /// <summary>Fields left out because the token lacks their scope.</summary>
     public IReadOnlyList<ReportOmittedField> Omitted { get; init; } = [];
 
+    /// <summary>Rows left out because the token lacks their scope, by what names them; not part of the REST result.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<ReportOmittedField> WithheldRows { get; init; } = [];
+
     public ReportResolution? Resolution { get; init; }
 
     /// <summary>The glucose cut-points in the display unit, for a dataset with glucose fields.</summary>

@@ -248,6 +248,7 @@ internal sealed class ReportSpecRunner(IReportDatasetRegistry registry, TimeProv
             Thresholds = output.Thresholds ?? (fields.Any(f => f.GlucoseScale) ? ReportThresholds.Of(null, useMmol) : null),
             Summary = output.Summary,
             Omitted = output.Omitted,
+            WithheldRows = output.WithheldRows,
             Resolution = output.Resolution,
             Cohorts = output.Cohorts,
             Facts = Facts(output),

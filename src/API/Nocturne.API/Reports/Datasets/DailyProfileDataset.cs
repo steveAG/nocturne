@@ -218,7 +218,13 @@ internal sealed class DailyProfileDataset : ReportDataset<DailyProfileParameters
     internal static ReportDatasetOutput DayFilterWithheld(string what, ReportDayFilter days)
     {
         var text = $"{what}: not shown. Keeping only {days.Words()} needs the treatments.read scope, which this token does not hold.";
-        return new ReportDatasetOutput { Rows = [], Summary = text, Sentence = text };
+        return new ReportDatasetOutput
+        {
+            Rows = [],
+            Summary = text,
+            Sentence = text,
+            WithheldRows = [new("days", Scope.TreatmentsRead)],
+        };
     }
 
     /// <summary>Days with data, the highest and lowest median and the widest spread by time of day, and the insulin figures served.</summary>

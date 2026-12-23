@@ -198,7 +198,8 @@ internal sealed class DatasetTools(
         }
 
         var withheld = asked.Where(f => !Holds(granted, f)).Select(f => new WithheldField(f.Name, f.Scope!))
-            .Concat(panel.Omitted.Select(o => new WithheldField(o.Field, o.Scope)))
+            .Concat(panel.Omitted.Concat(panel.WithheldRows).Select(o => new WithheldField(o.Field, o.Scope)))
+            .Concat(WithheldCohorts(panel.Cohorts))
             .DistinctBy(w => w.Field)
             .ToList();
         var figures = McpDatasets.ReadsFigures(granted);
@@ -232,6 +233,21 @@ internal sealed class DatasetTools(
             McpPaging.MaxResultCharacters - McpPaging.Size(page));
         var next = McpPaging.Next(offset, rows.Count, panel.Rows.Count);
         return page with { Rows = rows, HasMore = next is not null, NextOffset = next };
+    }
+
+    /// <summary>The event groups left out for a scope, an all-others group under the scope of the group it waits on.</summary>
+    private static IEnumerable<WithheldField> WithheldCohorts(IReadOnlyList<ReportCohort> cohorts)
+    {
+        foreach (var cohort in cohorts)
+        {
+            var scope = cohort.Omitted is { Group: { } group }
+                ? cohorts.FirstOrDefault(c => c.Number == group)?.Omitted?.Scope
+                : cohort.Omitted?.Scope;
+            if (scope is not null)
+            {
+                yield return new($"cohorts.{cohort.Number}", scope);
+            }
+        }
     }
 
     private IReadOnlySet<string> Granted() => httpContext.HttpContext?.GetGrantedScopes() ?? new HashSet<string>();
