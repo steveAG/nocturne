@@ -244,6 +244,28 @@ public partial class McpEndpointIntegrationTests
     }
 
     [Fact]
+    public async Task The_next_page_read_with_the_returned_range_neither_repeats_nor_skips_a_reading()
+    {
+        await PostGlucoseAsync(_slugA, _sessionA, 110, TimeSpan.FromMinutes(15));
+        await PostGlucoseAsync(_slugA, _sessionA, 120, TimeSpan.FromMinutes(10));
+        using var client = On(_slugA, _tokenA);
+        var first = await CallAsync(client, "get_glucose_readings", new { limit = 1 });
+
+        await PostGlucoseAsync(_slugA, _sessionA, 130, TimeSpan.Zero);
+        var second = await CallAsync(client, "get_glucose_readings", new
+        {
+            limit = 1,
+            from = first.GetProperty("from").GetString(),
+            to = first.GetProperty("to").GetString(),
+            offset = first.GetProperty("nextOffset").GetInt32(),
+        });
+
+        first.GetProperty("readings")[0].GetProperty("mgdl").GetDouble().Should().Be(120);
+        second.GetProperty("readings")[0].GetProperty("mgdl").GetDouble().Should().Be(110);
+        second.GetProperty("hasMore").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task The_record_tools_return_the_records_the_site_holds()
     {
         var at = DateTimeOffset.UtcNow.AddHours(-1);

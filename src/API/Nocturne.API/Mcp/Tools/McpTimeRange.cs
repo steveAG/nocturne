@@ -43,6 +43,9 @@ internal static class McpPaging
     /// </summary>
     public const int MaxResultCharacters = 100_000;
 
+    /// <summary>How a tool that takes a range tells the model to read its next page.</summary>
+    public const string NextPage = "When hasMore is true, call again with offset set to nextOffset, and from and to set to this result's from and to, so the range does not move.";
+
     /// <summary>
     /// The leading items of <paramref name="items"/> whose JSON fits <paramref name="budget"/>, and at
     /// least one, so a page always moves forward.

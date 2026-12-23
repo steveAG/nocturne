@@ -75,7 +75,7 @@ public sealed class GlucoseTools(
     }
 
     [McpServerTool(Name = McpToolRegistry.GlucoseReadings, Title = "Glucose readings", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Sensor glucose readings in a time range, newest first, each in mg/dL and mmol/L with the sensor's trend direction. The range defaults to the last 3 hours and may be up to 31 days. At most 500 readings come back per call; when hasMore is true, call again with offset set to nextOffset. Describes data only and gives no dosing or treatment advice.")]
+    [Description("Sensor glucose readings in a time range, newest first, each in mg/dL and mmol/L with the sensor's trend direction. The range defaults to the last 3 hours and may be up to 31 days. At most 500 readings come back per call. " + McpPaging.NextPage + " Describes data only and gives no dosing or treatment advice.")]
     public async Task<GlucoseReadings> GetGlucoseReadings(
         [Description("Start of the range, ISO 8601 with offset. Defaults to 3 hours before 'to'.")] DateTimeOffset? from = null,
         [Description("End of the range, ISO 8601 with offset. Defaults to now.")] DateTimeOffset? to = null,

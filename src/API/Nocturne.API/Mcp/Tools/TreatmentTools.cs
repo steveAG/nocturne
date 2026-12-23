@@ -55,7 +55,7 @@ public sealed class TreatmentTools(
         [TreatmentRecordKind.Bolus, TreatmentRecordKind.Carbs, TreatmentRecordKind.Note];
 
     [McpServerTool(Name = McpToolRegistry.Treatments, Title = "Treatments", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Insulin boluses (units, and whether automatic), carbohydrate entries (grams) and notes logged in a time range, newest first. The range defaults to the last 24 hours and may be up to 31 days. At most 200 treatments come back per call, fewer when their notes are long; when hasMore is true, call again with offset set to nextOffset. Describes logged data only and gives no dosing or treatment advice.")]
+    [Description("Insulin boluses (units, and whether automatic), carbohydrate entries (grams) and notes logged in a time range, newest first. The range defaults to the last 24 hours and may be up to 31 days. At most 200 treatments come back per call, fewer when their notes are long. " + McpPaging.NextPage + " Describes logged data only and gives no dosing or treatment advice.")]
     public async Task<TreatmentPage> GetTreatments(
         [Description("Start of the range, ISO 8601 with offset. Defaults to 24 hours before 'to'.")] DateTimeOffset? from = null,
         [Description("End of the range, ISO 8601 with offset. Defaults to now.")] DateTimeOffset? to = null,

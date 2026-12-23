@@ -164,7 +164,8 @@ A scope can cover more than its name suggests:
 
 Tools limit how many records one answer holds, and tools that take a time range limit the range. A
 page also ends early when its records are large, so that the answer fits what the assistant accepts.
-`nextOffset` says where the next page starts.
+`nextOffset` says where the next page starts. Where the tool takes a time range, the assistant passes
+the answer's `from` and `to` along with it, so the range does not move between pages.
 
 Times are in UTC. A dataset gives glucose in your site's unit, and each answer names its units.
 
