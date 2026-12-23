@@ -37,12 +37,12 @@ public interface IOAuthTokenRepository
     Task<AuthorizationCodeRecord?> FindAuthorizationCodeAsync(string codeHash, CancellationToken ct);
 
     /// <summary>
-    /// Ends every authorization code of the client and subject, claimed ones included, so that none
+    /// Deletes every authorization code of the client and subject, claimed ones included, so that none
     /// issued before this call can write the grant.
     /// </summary>
     Task WithdrawAuthorizationCodesAsync(Guid clientEntityId, Guid subjectId, CancellationToken ct);
 
-    /// <summary>Whether no <see cref="WithdrawAuthorizationCodesAsync"/> has ended the code.</summary>
+    /// <summary>Whether the code is still stored: no <see cref="WithdrawAuthorizationCodesAsync"/> has deleted it.</summary>
     Task<bool> IsAuthorizationCodeStandingAsync(string codeHash, CancellationToken ct);
 
     /// <summary>Stores a refresh token and returns its id.</summary>

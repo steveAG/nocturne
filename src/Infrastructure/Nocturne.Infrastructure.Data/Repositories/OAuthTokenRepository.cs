@@ -37,9 +37,6 @@ public class OAuthTokenRepository : IOAuthTokenRepository
         _unit = unit ?? throw new ArgumentNullException(nameof(unit));
     }
 
-    /// <summary>The expiry of a withdrawn code: one no issued code can have.</summary>
-    private static readonly DateTime WithdrawnAt = DateTime.UnixEpoch;
-
     private ValueTask<DbContextLease> OpenAsync(CancellationToken ct) => DbContextLease.OpenAsync(_unit, _contexts, ct);
 
     private async ValueTask<NocturneDbContext> OpenForTenantAsync(Guid tenantId, CancellationToken ct) =>
@@ -108,7 +105,7 @@ public class OAuthTokenRepository : IOAuthTokenRepository
         await using var lease = await OpenAsync(ct);
         await lease.Context.OAuthAuthorizationCodes
             .Where(c => c.ClientEntityId == clientEntityId && c.SubjectId == subjectId)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresAt, WithdrawnAt), ct);
+            .ExecuteDeleteAsync(ct);
     }
 
     /// <inheritdoc/>
@@ -116,7 +113,7 @@ public class OAuthTokenRepository : IOAuthTokenRepository
     {
         await using var lease = await OpenAsync(ct);
         return await lease.Context.OAuthAuthorizationCodes
-            .AnyAsync(c => c.CodeHash == codeHash && c.ExpiresAt > WithdrawnAt, ct);
+            .AnyAsync(c => c.CodeHash == codeHash, ct);
     }
 
     /// <inheritdoc/>
