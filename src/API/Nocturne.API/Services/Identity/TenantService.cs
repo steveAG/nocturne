@@ -377,13 +377,13 @@ public partial class TenantService : ITenantService
     }
 
     public async Task<bool> AddMemberAsync(
-        Guid tenantId, Guid subjectId, List<Guid> roleIds, List<string>? directPermissions = null,
+        Guid tenantId, Guid subjectId, List<Guid> roleIds, CallerStanding? caller, List<string>? directPermissions = null,
         string? label = null, bool limitTo24Hours = false, CancellationToken ct = default) =>
         await _directMembership.JoinAsync(
             tenantId, subjectId,
             (_, _, _) => Task.FromResult(
                 new NewTenantMember(tenantId, subjectId, roleIds, directPermissions, label, LimitTo24Hours: limitTo24Hours) { How = MembershipJoinHow.Direct, By = null }),
-            record: null, ct) switch
+            record: null, caller, ct) switch
         {
             DirectJoin.Joined => true,
             DirectJoin.AlreadyMember => false,
@@ -392,18 +392,14 @@ public partial class TenantService : ITenantService
         };
 
     public Task<MemberRemovalResult> RemoveMemberAsync(
-        Guid tenantId, Guid subjectId, Func<TenantMemberRecord, bool>? allows, CancellationToken ct = default) =>
-        _directMembership.RemoveAsync(tenantId, subjectId, allows, ct);
-
-    public Task<OwnerGuardedChange> SetMemberAccessEndAsync(
-        Guid tenantId, Guid memberId, DateTime? accessEndsAt, DateTime now, Func<TenantMemberRecord, bool>? allows,
+        Guid tenantId, Guid subjectId, Func<TenantMemberRecord, bool>? allows, CallerStanding? caller,
         CancellationToken ct = default) =>
-        _directMembership.SetAccessEndAsync(tenantId, memberId, accessEndsAt, now, allows, ct);
+        _directMembership.RemoveAsync(tenantId, subjectId, allows, caller, ct);
 
-    public Task<OwnerGuardedChange> ReplaceMemberRolesAsync(
-        Guid tenantId, Guid memberId, IReadOnlyCollection<Guid> removedRoleIds, IReadOnlyCollection<Guid> addedRoleIds,
-        Func<TenantMemberRecord, bool>? allows, CancellationToken ct) =>
-        _directMembership.ReplaceRolesAsync(tenantId, memberId, removedRoleIds, addedRoleIds, allows, ct);
+    public Task<OwnerGuardedChange> ChangeMemberAsync(
+        Guid tenantId, Guid memberId, MemberChange change, DateTime? at, Func<MemberChangeBasis, bool>? allows,
+        CallerStanding? caller, CancellationToken ct = default) =>
+        _directMembership.ChangeAsync(tenantId, memberId, change, at, allows, caller, ct);
 
     public async Task<List<TenantDto>> GetTenantsForSubjectAsync(
         Guid subjectId, CancellationToken ct = default) =>
@@ -532,7 +528,8 @@ public partial class TenantService : ITenantService
                             normalizedIssuer!,
                             oidcIdentity.Email,
                             _time.GetUtcNow().UtcDateTime),
-                        token);
+                        token,
+                        new OidcLinkAudit(tenantId));
                 }
                 else
                 {

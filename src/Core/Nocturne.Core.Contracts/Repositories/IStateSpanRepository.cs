@@ -190,6 +190,37 @@ public interface IStateSpanRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Deletes a state span by ID because the record that reported it is gone. A copy that reads hide behind
+    /// another record's span goes alone, since that record still reports the span shown; any other span goes
+    /// as <see cref="DeleteStateSpanAsync"/> deletes it.
+    /// </summary>
+    /// <returns>The spans deleted, the requested one first; empty if not found.</returns>
+    Task<IReadOnlyList<StateSpan>> WithdrawStateSpanAsync(
+        string id,
+        WriteOrigin origin,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Erases the span whose row id is <paramref name="recordId"/>, with its duplicate link and the values its audit
+    /// rows hold, if the system deleted it and no person edited it. The erasure leaves no block, so the record can
+    /// open another span under the span's original id.
+    /// </summary>
+    /// <remarks>
+    /// An edit is known by the audit row it left. Audit rows past the tenant's retention are gone, so an edit older
+    /// than that is not seen.
+    /// </remarks>
+    /// <returns>Whether a span was erased.</returns>
+    Task<bool> EraseWithdrawnAsync(Guid recordId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Those of <paramref name="originalIds"/> that no other span may be keyed to: a live span has the key, or a
+    /// span a person deleted had it, whose record then reports nothing. Each is returned as it is stored.
+    /// </summary>
+    Task<IReadOnlySet<string>> GetTakenKeysAsync(
+        IReadOnlyCollection<string> originalIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Resolves each of <paramref name="ids"/>, as <see cref="StateSpan.Id"/> reads return it (the
     /// original id or the row id), to the soft-deleted span it names, and returns each by row identifier
     /// with the id sent and its category, which is what <see cref="RestoreAsync"/> takes. Of several deleted spans
@@ -198,6 +229,16 @@ public interface IStateSpanRepository
     /// </summary>
     Task<IReadOnlyDictionary<Guid, DeletedStateSpan>> ResolveDeletedAsync(
         IReadOnlyCollection<string> ids,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The soft-deleted <see cref="StateSpanCategory.Override"/> spans the device status whose deleted snapshots are
+    /// <paramref name="snapshots"/> opened: those keyed to it, from its device and starting at its time, and not
+    /// from a treatment. One the system deleted after a person edited it is left out, by the rule of
+    /// <see cref="EraseWithdrawnAsync"/>.
+    /// </summary>
+    Task<IReadOnlyList<DeletedStatusOverride>> GetDeletedStatusOverridesAsync(
+        IReadOnlyCollection<StoredTombstone> snapshots,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -282,6 +323,12 @@ public interface IStateSpanRepository
         WriteOrigin origin,
         PumpFoldSpans spans = PumpFoldSpans.Suspensions,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The start and the end of the row <see cref="ResetPumpModeSpansAsync"/> deleted under <paramref name="key"/>, the
+    /// latest the system deleted under it; null when there is none.
+    /// </summary>
+    Task<(DateTime Start, DateTime? End)?> GetResetPumpModeSpanAsync(string key, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Ends each open span <see cref="ResetPumpModeSpansAsync"/> deletes for <paramref name="from"/> whose

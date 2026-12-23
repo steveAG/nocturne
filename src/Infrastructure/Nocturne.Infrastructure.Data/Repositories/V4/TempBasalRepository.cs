@@ -11,6 +11,7 @@ using Nocturne.Infrastructure.Data.Extensions;
 using Nocturne.Infrastructure.Data.Mappers;
 using Nocturne.Infrastructure.Data.Mappers.V4;
 using Nocturne.Infrastructure.Data.Services;
+using Nocturne.Infrastructure.Data.Services.Deduplication;
 using Nocturne.Core.Contracts.V4;
 
 namespace Nocturne.Infrastructure.Data.Repositories.V4;
@@ -104,6 +105,28 @@ public class TempBasalRepository : SyncUpsertRepositoryBase<TempBasal, TempBasal
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<(TempBasal Record, bool BesideCopy)>> GetByIdsBesideCopiesAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0)
+            return [];
+
+        var window = DuplicateMatching.WideMatchingWindow.TotalMinutes;
+        await using var ctx = await ContextFactory.CreateAsync(ct);
+        var rows = await ctx.TempBasals.AsNoTracking()
+            .Where(t => ids.Contains(t.Id))
+            .Select(t => new
+            {
+                Row = t,
+                BesideCopy = t.IsDuplicate || ctx.TempBasals.Any(copy => copy.IsDuplicate
+                    && copy.Timestamp >= t.Timestamp.AddMinutes(-window)
+                    && copy.Timestamp <= t.Timestamp.AddMinutes(window)),
+            })
+            .ToListAsync(ct);
+        return [.. rows.Select(r => (ToDomain(r.Row), r.BesideCopy))];
+    }
+
+    /// <inheritdoc />
     public async Task<int> SoftDeleteAbsentBySourceAndDateRangeAsync(
         string source,
         DateTime from,
@@ -118,7 +141,7 @@ public class TempBasalRepository : SyncUpsertRepositoryBase<TempBasal, TempBasal
         // a row with no legacy id can't be matched against the incoming set, so treat it as absent.
         var deleted = await ctx.AuditedSoftDeleteAsync(
             AbsentFromSource(ctx, source, from, to, LegacyIdCase.LookupForms(keepLegacyIds)),
-            AuditContext, $"data_source={source}", ct: ct);
+            AuditContext, $"data_source={source};timestamp={from:O}..{to:O}", ct: ct);
         if (deleted > 0)
             await ReportWrittenAsync();
         return deleted;

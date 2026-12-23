@@ -32,7 +32,7 @@ using Nocturne.Tests.Shared.Mocks;
 namespace Nocturne.API.Tests.Services.Alerts;
 
 [Trait("Category", "Unit")]
-public class SensorContextEnricherTests
+public partial class SensorContextEnricherTests
 {
     private readonly Mock<IIobCalculator> _iobCalculator = new();
     private readonly Mock<ICobCalculator> _cobCalculator = new();
@@ -1839,6 +1839,25 @@ public class SensorContextEnricherTests
         enriched.ActiveTempBasal!.Rate.Should().Be(1.2m);
         enriched.ActiveTempBasal.ScheduledRate.Should().Be(0.8m);
         enriched.ActiveTempBasal.StartedAt.Should().Be(now.AddMinutes(-10));
+    }
+
+    [NativeTheory]
+    [InlineData(TempBasalOrigin.Suspended, true)]
+    [InlineData(TempBasalOrigin.Manual, false)]
+    public async Task A_rule_on_a_basal_rate_of_0_fires_for_a_suspended_temp_basal_with_no_rate_and_not_for_an_unknown_one(
+        TempBasalOrigin origin, bool fires)
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        _tempBasalRepository.Setup(r => r.GetActiveAtAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TempBasal { StartTimestamp = now.AddMinutes(-10), Rate = null, Origin = origin });
+        var rule = MakeRule(AlertConditionType.TempBasal,
+            """{"schema_version":2,"metric":"rate","operator":"<=","value":0}""");
+
+        var enriched = await BuildEnricher().EnrichAsync(BaseContext(), [rule], CancellationToken.None);
+
+        decimal? expected = fires ? 0m : null;
+        enriched.TempBasalRate.Should().Be(expected);
+        (await EvaluatedAsync(rule, enriched)).ConditionMet.Should().Be(fires);
     }
 
     [Fact]

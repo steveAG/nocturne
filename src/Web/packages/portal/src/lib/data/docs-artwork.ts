@@ -63,7 +63,6 @@ export const DOCS_HERO: Record<string, DocsHero> = {
   'connecting-apps/ai-assistants': { artwork: 'chat-bubble', palette: 'dusk' },
   'alerts/email': { artwork: 'alarm-bell', palette: 'moonlight' },
   configuration: { artwork: 'spanner', palette: 'slate' },
-  'configuration/github-build-app': { artwork: 'github-mark', palette: 'slate' },
   observability: { artwork: 'distant-mountains', palette: 'slate' },
   'page-counts': { artwork: 'shield', palette: 'slate' },
   sdks: { artwork: 'magnifying-glass', palette: 'water' },

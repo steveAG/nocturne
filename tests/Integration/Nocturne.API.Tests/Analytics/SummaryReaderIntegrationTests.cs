@@ -13,6 +13,7 @@ using Nocturne.Core.Models.V4;
 using Nocturne.Infrastructure.Data.Entities;
 using Nocturne.Infrastructure.Data.Entities.V4;
 using Nocturne.Infrastructure.Data.Services;
+using Nocturne.Tests.Shared.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -21,7 +22,7 @@ namespace Nocturne.API.Tests.Integration.Analytics;
 /// <summary>
 /// The basal, the loop and the insulin and carbs on board of <c>GET /api/v4/summary</c> for a token without
 /// therapy or device access, a history-clamped member, a guest link and a public share, on PostgreSQL. The schedule of the
-/// profile is 1 U/h.
+/// profile is 1 U/h. A clock face shows the same basal.
 /// </summary>
 [Collection(ApiIntegrationShards.Five)]
 [Trait("Category", "Integration")]
@@ -443,6 +444,130 @@ public class SummaryReaderIntegrationTests(ApiIntegrationTestFixture fixture, IT
 
         basal.GetProperty("rate").GetDouble().Should().Be(1.0);
         Absent(basal, "startMills").Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_clock_shows_a_suspension_of_twenty_hours_and_not_the_schedule(bool clampedOwner)
+    {
+        await SeedProfileAsync("UTC");
+        await SeedAsync(Suspension(DateTime.UtcNow.AddHours(-20)));
+
+        (await ClockAsync(clampedOwner)).GetProperty("basal").GetProperty("rate").GetDouble().Should().Be(0);
+        BasalOf(await GetOkAsync(AuthenticatedClient, Summary))!.Value.GetProperty("rate").GetDouble().Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false, 2.5)]
+    [InlineData(true, 1.0)]
+    public async Task A_clock_reads_no_more_history_than_its_owner(bool clampedOwner, double rate)
+    {
+        var now = DateTime.UtcNow;
+        await SeedProfileAsync("UTC");
+        await SeedAsync(Temp(now.AddHours(-25), now.AddHours(1), 2.5));
+
+        (await ClockAsync(clampedOwner)).GetProperty("basal").GetProperty("rate").GetDouble().Should().Be(rate);
+    }
+
+    [Fact]
+    public async Task A_temp_basal_that_ended_with_no_schedule_after_it_is_unknown_on_a_clock()
+    {
+        var now = DateTime.UtcNow;
+        await SeedAsync(Temp(now.AddHours(-2), now.AddHours(-1), 2.5));
+
+        Absent(await ClockAsync(clampedOwner: false), "basal").Should().BeTrue();
+        BasalOf(await GetOkAsync(AuthenticatedClient, Summary)).Should().BeNull();
+    }
+
+    /// <summary>What anyone with the link reads of a new clock face that shows the basal.</summary>
+    private async Task<JsonElement> ClockAsync(bool clampedOwner)
+    {
+        await using var conn = await OpenPostgresAsync();
+        var (ownerId, _) = await AuthTestHelpers.SeedAuthenticatedSubjectAsync(
+            conn, Fixture.TenantId, "Clock Owner", [Scope.GlucoseRead, Scope.TreatmentsRead, Scope.SharingManage]);
+        await conn.ExecuteAsync(
+            "UPDATE tenant_members SET limit_to_24_hours = @clamped WHERE subject_id = @subject",
+            ("clamped", clampedOwner), ("subject", ownerId));
+        using var owner = AuthTestHelpers.CreateBearerClient(
+            Fixture, await AuthTestHelpers.IssueSessionTokenAsync(Fixture, ownerId));
+        var created = await owner.PostAsJsonAsync("/api/v4/clockfaces", new
+        {
+            name = "Kitchen",
+            config = new { rows = new[] { new { elements = new[] { new { type = "basal" } } } } },
+        });
+        var body = await created.Content.ReadAsStringAsync();
+        created.StatusCode.Should().Be(HttpStatusCode.Created, body);
+        var id = JsonSerializer.Deserialize<JsonElement>(body).GetProperty("id").GetGuid();
+
+        using var viewer = Fixture.CreateHttpClient(new HttpClientHandler());
+        return await GetOkAsync(viewer, $"/api/v4/clockfaces/{id}/data");
+    }
+
+    [Fact]
+    public async Task A_firing_alert_reaches_a_reader_of_alerts_and_neither_a_share_nor_another_token()
+    {
+        await SeedFiringAsync(DateTime.UtcNow.AddMinutes(-5));
+        using var reader = await CreateTokenClientAsync(Scope.AlertsRead);
+        using var without = await CreateTokenClientAsync(Scope.GlucoseRead);
+        using var share = await CreateShareClientAsync(true, Scope.GlucoseRead, Scope.AlertsRead);
+
+        var served = await GetOkAsync(reader, Summary);
+
+        using var _ = new AssertionScope();
+        served.GetProperty("alarmKnown").GetBoolean().Should().BeTrue();
+        served.GetProperty("alarm").GetProperty("message").GetString().Should().Be(FiringRule);
+        served.GetProperty("alarm").GetProperty("level").GetInt32().Should().Be(1);
+        served.GetProperty("alarm").GetProperty("isSilenced").GetBoolean().Should().BeFalse();
+        foreach (var body in new[] { await GetOkAsync(without, Summary), await GetOkAsync(share, Summary) })
+        {
+            Absent(body, "alarm").Should().BeTrue();
+            body.GetProperty("alarmKnown").GetBoolean().Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task An_alert_open_for_longer_than_24_hours_reaches_a_clamped_guest()
+    {
+        await SeedFiringAsync(DateTime.UtcNow.AddHours(-30));
+        using var guest = await CreateGuestClientAsync(false, Scope.GlucoseRead, Scope.AlertsRead);
+
+        (await GetOkAsync(guest, Summary)).GetProperty("alarm").GetProperty("message").GetString().Should().Be(FiringRule);
+    }
+
+    [Fact]
+    public async Task A_members_mute_silences_the_alarm_for_that_member_alone()
+    {
+        var excursionId = await SeedFiringAsync(DateTime.UtcNow.AddMinutes(-5));
+        await SeedAsync(new AlertExcursionMuteEntity
+        {
+            Id = Guid.CreateVersion7(),
+            SubjectId = Fixture.OwnerSubjectId,
+            AlertExcursionId = excursionId,
+        });
+        using var owner = AuthTestHelpers.CreateBearerClient(
+            Fixture, await AuthTestHelpers.IssueSessionTokenAsync(Fixture, Fixture.OwnerSubjectId));
+        using var other = await CreateTokenClientAsync(Scope.AlertsRead);
+
+        var muted = await GetOkAsync(owner, Summary);
+        var sounding = await GetOkAsync(other, Summary);
+
+        using var _ = new AssertionScope();
+        muted.GetProperty("alarm").GetProperty("isSilenced").GetBoolean().Should().BeTrue();
+        sounding.GetProperty("alarm").GetProperty("isSilenced").GetBoolean().Should().BeFalse();
+    }
+
+    private const string FiringRule = "Evening high";
+
+    private async Task<Guid> SeedFiringAsync(DateTime startedAt)
+    {
+        var rule = await AuthTestHelpers.SeedAlertRuleAsync(Fixture, Fixture.TenantId, FiringRule);
+        var (excursionId, _) = await AuthTestHelpers.SeedAlertExcursionAsync(Fixture, Fixture.TenantId, rule);
+        await using var conn = await OpenPostgresAsync();
+        await conn.PinTenantAsync(Fixture.TenantId);
+        await conn.ExecuteAsync(
+            "UPDATE alert_excursions SET started_at = @at WHERE id = @id", ("at", startedAt), ("id", excursionId));
+        return excursionId;
     }
 
     private const string UploaderDevice = "an-uploaders-phone";

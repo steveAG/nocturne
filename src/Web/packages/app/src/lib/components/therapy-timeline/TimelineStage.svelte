@@ -28,6 +28,7 @@
   import { glucoseAxisMax, highestGlucose, type GlucoseThresholds } from "@nocturne/charts/core";
   import TimelineLane, { type LaneBandPoint, type LanePoint } from "./TimelineLane.svelte";
   import SpanLane from "./SpanLane.svelte";
+  import { closeRoundedEnds, stepRuns } from "./step-runs.js";
   import {
     DAY_MS,
     attributeUnit,
@@ -59,7 +60,8 @@
     changes: ProfileChange[];
     selectedChange: number | null;
     hidden: ReadonlySet<LaneGroup>;
-    thresholds: GlucoseThresholds;
+    /** Null while they are not known: the glucose lane then draws no range and one neutral colour. */
+    thresholds: GlucoseThresholds | null;
     onSelectChange?: (mills: number) => void;
   }
 
@@ -83,24 +85,21 @@
   const from = $derived(stageWindow[0]);
   const to = $derived(stageWindow[1]);
 
-  function stepPoints(steps: ProfileLaneStep[] | undefined): LanePoint[] {
-    const list = steps ?? [];
-    if (list.length === 0) return [];
-    const points = list.map((s) => ({ t: s.startMills ?? 0, v: s.value ?? 0 }));
-    const last = list[list.length - 1];
-    return [...points, { t: last.endMills ?? to, v: last.value ?? 0 }];
-  }
-
-  function bandPoints(steps: ProfileLaneStep[] | undefined): LaneBandPoint[] {
-    const list = steps ?? [];
-    if (list.length === 0) return [];
-    const points = list.map((s) => ({
-      t: s.startMills ?? 0,
+  function timed(steps: ProfileLaneStep[] | undefined) {
+    return (steps ?? []).map((s) => ({
+      startMills: s.startMills ?? 0,
+      endMills: s.endMills ?? to,
       low: s.value ?? 0,
       high: s.high ?? s.value ?? 0,
     }));
-    const last = points[points.length - 1];
-    return [...points, { ...last, t: list[list.length - 1].endMills ?? to }];
+  }
+
+  function stepPoints(steps: ProfileLaneStep[] | undefined): LanePoint[] {
+    return stepRuns(timed(steps), (s) => ({ v: s.low }));
+  }
+
+  function bandPoints(steps: ProfileLaneStep[] | undefined): LaneBandPoint[] {
+    return stepRuns(timed(steps), (s) => ({ low: s.low, high: s.high }));
   }
 
   function domain(values: number[], floorAtZero: boolean): [number, number] {
@@ -111,15 +110,26 @@
     return [floorAtZero ? 0 : Math.max(0, min - pad), max + pad];
   }
 
-  const delivered = $derived.by((): LanePoint[] => {
-    const spans = (basalDelivery ?? [])
-      .filter((s) => (s.endMills ?? to) > from && (s.startMills ?? 0) < to)
-      .sort((a, b) => (a.startMills ?? 0) - (b.startMills ?? 0));
-    if (spans.length === 0) return [];
-    const points = spans.map((s) => ({ t: Math.max(s.startMills ?? 0, from), v: s.rate ?? 0 }));
-    const last = spans[spans.length - 1];
-    return [...points, { t: Math.min(last.endMills ?? to, to), v: last.rate ?? 0 }];
-  });
+  /** The delivery with a known rate, as the lane draws it and the readout reads it. */
+  const deliverySpans = $derived(
+    closeRoundedEnds(
+      (basalDelivery ?? [])
+        .flatMap((s) =>
+          s.rate == null
+            ? []
+            : [
+                {
+                  startMills: Math.max(s.startMills ?? 0, from),
+                  endMills: Math.min(s.endMills ?? to, to),
+                  rate: s.rate,
+                },
+              ]
+        )
+        .filter((s) => s.endMills > s.startMills)
+        .sort((a, b) => a.startMills - b.startMills)
+    )
+  );
+  const delivered = $derived(stepRuns(deliverySpans, (s) => ({ v: s.rate })));
 
   const basalScheduled = $derived(stepPoints(lanes?.basal));
   const basalDomain = $derived(
@@ -262,14 +272,12 @@
       switch (key) {
         case "basal": {
           const basal = stepAt(lanes?.basal, at);
-          const rate = (basalDelivery ?? []).find(
-            (s) => (s.startMills ?? 0) <= at && at < (s.endMills ?? to)
-          );
+          const delivery = deliverySpans.find((s) => s.startMills <= at && at < s.endMills);
           return {
             key,
             label: "Basal",
             value: basal ? `${attributeValue(ProfileAttribute.Basal, basal.value)} U/h` : null,
-            detail: rate ? `${(rate.rate ?? 0).toFixed(2)} U/h delivered` : null,
+            detail: delivery ? `${delivery.rate.toFixed(2)} U/h delivered` : null,
           };
         }
         case "sensitivity": {
@@ -468,17 +476,33 @@
           xDomain={stageWindow}
           yDomain={[0, glucoseMax]}
           bands={[
+            ...(thresholds
+              ? [
+                  {
+                    key: "range",
+                    points: [
+                      { t: from, low: thresholds.low, high: thresholds.high },
+                      { t: to, low: thresholds.low, high: thresholds.high },
+                    ],
+                    class: "fill-glucose-in-range/10",
+                  },
+                ]
+              : []),
             {
-              key: "range",
-              points: [
-                { t: from, low: thresholds.low, high: thresholds.high },
-                { t: to, low: thresholds.low, high: thresholds.high },
-              ],
-              class: "fill-glucose-in-range/10",
+              key: "spread",
+              points: trace,
+              class: thresholds ? "fill-glucose-in-range/25" : "fill-muted-foreground/25",
             },
-            { key: "spread", points: trace, class: "fill-glucose-in-range/25" },
           ]}
-          lines={[{ key: "average", points: trace, class: "stroke-glucose-in-range stroke-2" }]}
+          lines={[
+            {
+              key: "average",
+              points: trace,
+              class: thresholds
+                ? "stroke-glucose-in-range stroke-2"
+                : "stroke-muted-foreground stroke-2",
+            },
+          ]}
           axisFormat={(v) => bgText(v)}
         />
       {:else if trace.length <= 1}
