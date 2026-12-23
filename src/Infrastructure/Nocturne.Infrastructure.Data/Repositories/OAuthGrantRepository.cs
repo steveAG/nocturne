@@ -487,10 +487,8 @@ public class OAuthGrantRepository : IOAuthGrantRepository
         if (await HoldLiveAsync(grantId, ct) is not { } entity)
             return null;
 
-        // The resource is fixed when the grant is created. Rebinding it would move the refresh tokens the
-        // grant already issued onto another audience and scope set.
         if (!string.Equals(entity.Resource, resource, StringComparison.Ordinal))
-            throw new GrantResourceConflictException(entity.Resource, resource);
+            throw new GrantResourceConflictException();
 
         Apply(entity, new OAuthGrantEdit(
             null,
