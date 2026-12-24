@@ -34,7 +34,7 @@ profile or a setting.
   the end:
 
   ```text
-  https://your-site.example.com/mcp
+  https://nocturne.example.com/mcp
   ```
 
   A site owner or administrator can copy it from **Settings**, **Site details**,
@@ -100,7 +100,7 @@ shows. See [Choose which apps can connect](#choose-which-apps-can-connect).
 2. Add the server:
 
    ```bash
-   claude mcp add --transport http nocturne https://your-site.example.com/mcp
+   claude mcp add --transport http nocturne https://nocturne.example.com/mcp
    ```
 
 3. In Claude Code, run `/mcp`, select `nocturne`, and sign in.
@@ -111,7 +111,7 @@ Enter these where the assistant asks for a remote MCP server:
 
 | Field | Value |
 | --- | --- |
-| Server URL | `https://your-site.example.com/mcp` |
+| Server URL | `https://nocturne.example.com/mcp` |
 | Transport | Streamable HTTP |
 | Authentication | OAuth |
 | Client ID and client secret | Leave empty. The assistant registers itself. |
@@ -300,7 +300,7 @@ The server uses the Streamable HTTP transport and keeps no session. It follows t
 - A client may send the `resource` parameter
   ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707)) with the authorization request.
   Nocturne accepts the address of the site and refuses another with `invalid_target`. When the
-  resource is `https://your-site.example.com/mcp`, the grant keeps read scopes only (a request with
+  resource is `https://nocturne.example.com/mcp`, the grant keeps read scopes only (a request with
   none is refused with `invalid_scope`), and every access token minted from it, a refresh
   included, has that address as its `aud`. `/mcp` accepts only such a token, and every other
   address of the site refuses it.
