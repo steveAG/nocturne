@@ -867,7 +867,8 @@ public class OAuthController : ControllerBase
         {
             Error = "invalid_request",
             ErrorDescription =
-                $"The redirect address '{LogText.Quote(redirectUri)}' is not allowed on this site. "
+                // Capped further out than other quoted values: an administrator copies it from here.
+                $"The redirect address '{LogText.Sanitize(redirectUri)}' is not allowed on this site. "
                 + "An administrator can allow it in the site's settings.",
         });
     }

@@ -123,6 +123,18 @@ public partial class McpEndpointIntegrationTests
     }
 
     [Fact]
+    public async Task The_refusal_quotes_the_whole_address_so_an_administrator_can_allow_it()
+    {
+        var address = "https://assistant.example.com/connector/oauth/" + new string('a', 60);
+        var clientId = await RegisterClaudeAsync(address);
+
+        var response = await AuthorizeGetAsync(clientId, address, _resourceA, _sessionA);
+
+        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+        error.GetProperty("error_description").GetString().Should().Contain($"'{address}'");
+    }
+
+    [Fact]
     public async Task A_removed_address_is_not_approved_silently_for_a_grant_already_held()
     {
         await SetSiteARedirectsAsync(addresses: Lookalike);
