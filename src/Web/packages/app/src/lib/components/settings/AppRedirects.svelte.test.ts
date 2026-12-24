@@ -59,9 +59,19 @@ describe("AppRedirects", () => {
     await expect.element(toggle("Apps on your computer")).not.toBeChecked();
     await expect.element(toggle("Check all apps")).not.toBeChecked();
     await expect.element(browserPage.getByText(listed)).toBeVisible();
+    await expect.element(browserPage.getByText(`${page.url.origin}/mcp`)).toBeVisible();
     await expect
-      .element(browserPage.getByText(/ask for ordinary access instead of MCP.*not\s+checked unless/))
+      .element(browserPage.getByText(/If you turn this off[\s\S]*access to change data/))
       .toBeVisible();
+  });
+
+  it("copies the assistant address", async () => {
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    render(AppRedirects);
+
+    await browserPage.getByRole("button", { name: "Copy the assistant address" }).click();
+
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith(`${page.url.origin}/mcp`));
   });
 
   it.each([

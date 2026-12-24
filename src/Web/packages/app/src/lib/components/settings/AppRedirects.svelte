@@ -7,6 +7,7 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
+  import CopyButton from "#lib/components/members/CopyButton.svelte";
   import Loader2 from "@lucide/svelte/icons/loader-circle";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import AlertTriangle from "@lucide/svelte/icons/triangle-alert";
@@ -27,6 +28,7 @@
   const rulesQuery = $derived(canManageSettings ? getOAuthRedirects() : null);
   retainQuery(() => rulesQuery);
   const rules = $derived(rulesQuery?.current);
+  const mcpAddress = $derived(`${page.url.origin}/mcp`);
 
   let busy = $state(false);
   let errorMessage = $state<string | null>(null);
@@ -81,11 +83,9 @@
       <Card.Title>App connections</Card.Title>
       <Card.Description>
         When an app asks for access to this site, Nocturne sends the answer to an address that the
-        app names. Anyone can register an app under any name, so these settings control which
-        addresses are allowed. Apps that use the assistant (MCP) address of this site are always
-        checked. An app can ask for ordinary access instead of MCP, and those requests are not
-        checked unless "Check all apps" is on. A change applies to new sign-ins. Apps that are already connected stay connected
-        until you revoke them under Connectors & apps.
+        app names. Anyone can register an app under any name, so every app that returns to a web
+        address must be allowed here. A change applies to new sign-ins. Apps that are already
+        connected stay connected until you revoke them under Connectors & apps.
       </Card.Description>
     </Card.Header>
     <Card.Content class="space-y-5">
@@ -108,6 +108,17 @@
           </p>
         {/if}
 
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <h3 class="font-medium">Assistant (MCP) address</h3>
+            <p class="max-w-prose text-sm text-muted-foreground">
+              Enter this address in an AI assistant to connect it.
+            </p>
+            <p class="break-all font-mono text-sm">{mcpAddress}</p>
+          </div>
+          <CopyButton text={mcpAddress} label="Copy the assistant address" class="shrink-0" />
+        </div>
+
         {#each rules.presets ?? [] as preset (preset.id)}
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
@@ -127,8 +138,9 @@
           <div class="min-w-0">
             <h3 class="font-medium">Apps on your computer</h3>
             <p class="max-w-prose text-sm text-muted-foreground">
-              Allows an app that runs on the computer of the person who signs in, for example Claude
-              Code. Any program on that computer could receive the access.
+              Lets an app that runs on the computer of the person who signs in use the assistant
+              address, for example Claude Code. Any program on that computer could receive the
+              access.
             </p>
           </div>
           <Switch
@@ -143,8 +155,8 @@
           <div>
             <h3 class="font-medium">Other allowed addresses</h3>
             <p class="max-w-prose text-sm text-muted-foreground">
-              Add the redirect address of another app that you trust. It must start with https://
-              and must match exactly.
+              Add the redirect address of each other app that you trust. You can add up to 20, one
+              at a time. An address must start with https:// and match exactly.
             </p>
           </div>
           {#if (rules.addresses ?? []).length > 0}
@@ -199,9 +211,10 @@
           <div class="min-w-0">
             <h3 class="font-medium">Check all apps</h3>
             <p class="max-w-prose text-sm text-muted-foreground">
-              Also checks apps that do not use the assistant address. Warning: web apps whose
-              addresses are not allowed above can no longer connect. Apps installed on a phone or a
-              computer are not affected.
+              Checks apps that ask for ordinary access, not only those that use the assistant
+              address. If you turn this off, any web app that someone registers can ask a member for
+              access, including access to change data, and gets it if the member approves. This
+              switch does not cover apps installed on a phone or a computer, or sign-in with a code.
             </p>
           </div>
           <Switch
