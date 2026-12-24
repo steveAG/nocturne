@@ -277,6 +277,45 @@ public partial class McpEndpointIntegrationTests
         await ShouldBeRefusedAsync(await AuthorizeGetAsync(onB, address, resourceB, _sessionB, _slugB));
     }
 
+    /// <summary>
+    /// ChatGPT uses one fixed redirect address only with a server that names its issuer this way, and a
+    /// different address for each connection otherwise, which no site can list in advance.
+    /// </summary>
+    [Fact]
+    public async Task Every_answer_to_an_assistant_names_the_issuer_the_discovery_documents_name()
+    {
+        using var anonymous = On(_slugA);
+        using var resource = JsonDocument.Parse(
+            await anonymous.GetStringAsync("/.well-known/oauth-protected-resource/mcp"));
+        var issuer = resource.RootElement.GetProperty("authorization_servers").EnumerateArray().Single().GetString()!;
+        using var server = JsonDocument.Parse(
+            await anonymous.GetStringAsync("/.well-known/oauth-authorization-server"));
+        server.RootElement.GetProperty("issuer").GetString().Should().Be(issuer);
+        server.RootElement.GetProperty("authorization_response_iss_parameter_supported").GetBoolean().Should().BeTrue();
+
+        await SetSiteARedirectsAsync();
+        var clientId = await RegisterClaudeAsync(ClaudeCallback);
+        using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
+
+        void ShouldNameTheIssuer(HttpResponseMessage response, string outcome)
+        {
+            ShouldGoOn(response, $"{ClaudeCallback}?{outcome}");
+            System.Web.HttpUtility.ParseQueryString(response.Headers.Location!.Query)["iss"].Should().Be(issuer);
+        }
+
+        ShouldNameTheIssuer(
+            await AuthorizePostAsync(clientId, ClaudeCallback, _resourceA, approved: false), "error=access_denied");
+        ShouldNameTheIssuer(
+            await AuthorizePostAsync(clientId, ClaudeCallback, _resourceA, approved: true), "code=");
+
+        await AuthTestHelpers.ExecutePkceFlowAsync(signedIn, clientId, ClaudeCallback, "glucose.read", _resourceA);
+        // Answered without the consent page, because the grant covers it.
+        ShouldNameTheIssuer(await AuthorizeGetAsync(clientId, ClaudeCallback, _resourceA, _sessionA), "code=");
+        // The grant is for the endpoint, so the same client asking for the API is turned away.
+        ShouldNameTheIssuer(
+            await AuthorizeGetAsync(clientId, ClaudeCallback, resource: null, _sessionA), "error=access_denied");
+    }
+
     [Fact]
     public async Task The_rules_read_back_as_saved_and_start_with_only_Claude_allowed()
     {
