@@ -26,40 +26,117 @@ profile or a setting.
 
 ## Before you start
 
-- Your site must be reachable from the internet over HTTPS. Claude connects from the servers of
-  its provider, not from your device, so a site that is only on your home network does not work.
-- You need a Nocturne account on the site, and a plan of your assistant that supports custom
-  connectors.
+- Your site must be reachable from the internet over HTTPS. Claude and ChatGPT on the web connect
+  from the servers of their provider, not from your device, so a site that is only on your home
+  network does not work with them.
+- You need a Nocturne account on the site.
+- You need the address of the server. It is the address you open Nocturne at, with `/mcp` added to
+  the end:
 
-## Add the connector in Claude
+  ```text
+  https://your-site.example.com/mcp
+  ```
 
-1. Open **Settings**, then **Connectors**.
-2. Choose **Add custom connector**.
-3. Enter a name, for example `Nocturne`, and the address of the server:
+  A site owner or administrator can copy it from **Settings**, **Site details**,
+  **App connections**.
 
-   ```text
-   https://your-site.example.com/mcp
-   ```
+## Connect your assistant
 
-   Use the address you open Nocturne at, and add `/mcp` to the end.
-
-4. Choose **Add**, then **Connect**.
-5. Sign in to Nocturne if it asks you to. The consent screen lists each permission the assistant
-   asked for, with a tick box. Untick the ones you do not want to give, for example the therapy
-   settings, which include your body weight, and choose **Approve**.
+Whichever assistant you use, you finish on Nocturne: sign in if it asks you to, and read the
+consent screen. It lists each permission the assistant asked for, with a tick box. Untick the ones
+you do not want to give, for example the therapy settings, which include your body weight, and
+choose **Approve**.
 
 The consent screen tells you that an assistant sends the data it receives to its provider. Approve
 only if you are happy for that provider to see what the assistant reads.
+
+A connection belongs to the address of your site. If that address changes, revoke the connector
+under Connectors & apps and connect it again with the new address.
+
+### Claude (web, desktop, phone)
+
+You need a Claude plan that supports custom connectors.
+
+1. Open **Settings**, then **Connectors**.
+2. Choose **Add custom connector**.
+3. Enter a name, for example `Nocturne`, and the address of the server.
+4. Choose **Add**, then **Connect**.
+5. Sign in and approve on Nocturne.
+
+One connector covers all three. A connector you add on the desktop or on the web is also available
+in the Claude app on your phone.
 
 Claude registers itself with your site and keeps no password. On a team or enterprise plan, an
 owner adds the connector once for the organization, and each person then signs in to Nocturne
 with their own account.
 
-A connector you add on the desktop or on the web is also available in the Claude app on your
-phone. You do not have to repeat the steps there.
+### ChatGPT
 
-A connection belongs to the address of your site. If that address changes, revoke the connector
-under Connectors & apps and connect it again with the new address.
+You need a ChatGPT Business, Enterprise or Edu workspace, and you set the connection up in ChatGPT
+on the web. In a Business workspace only admins and owners can do this. In an Enterprise or Edu
+workspace, admins and owners can, and so can members they give permission to. Only admins and
+owners can publish the connection for others in the workspace. OpenAI changes these rules, so check
+[its article on custom MCP servers](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
+1. Go to **Plugins**.
+2. Select the plus button, then **Add custom MCP server**.
+3. Enter a name, for example `Nocturne`.
+4. Under **Connection**, enter the address of the server.
+5. For authentication, choose OAuth. ChatGPT registers itself with your site, so you have no client
+   ID or secret to enter.
+6. Read the risk warning, tick **I understand and want to continue**, and select
+   **Create as a plugin**.
+7. Sign in and approve on Nocturne.
+
+To use it, install the plugin, start a new conversation, type `@` and select it.
+
+Your site allows ChatGPT's usual redirect address already. If the page where you manage the
+connection in ChatGPT shows a different one, ask a site owner or administrator to add the one it
+shows. See [Choose which apps can connect](#choose-which-apps-can-connect).
+
+### Claude Code
+
+1. A site owner or administrator turns on **Apps on your computer** in **App connections**.
+2. Add the server:
+
+   ```bash
+   claude mcp add --transport http nocturne https://your-site.example.com/mcp
+   ```
+
+3. In Claude Code, run `/mcp`, select `nocturne`, and sign in.
+
+### Any other assistant
+
+Enter these where the assistant asks for a remote MCP server:
+
+| Field | Value |
+| --- | --- |
+| Server URL | `https://your-site.example.com/mcp` |
+| Transport | Streamable HTTP |
+| Authentication | OAuth |
+| Client ID and client secret | Leave empty. The assistant registers itself. |
+
+The assistant must support OAuth 2.1 with PKCE (`S256`), dynamic client registration and the
+`resource` parameter. If it lacks one of these, it cannot connect.
+
+Your site must also allow the address the assistant returns to after you approve, its redirect
+address:
+
+- An assistant that runs on the web returns to an `https` address. A site owner or administrator
+  adds it under **Other allowed addresses**.
+- An assistant that runs on your computer usually returns to `localhost`. Turn on
+  **Apps on your computer**.
+- An assistant that returns to its own kind of address, such as `example.app://`, cannot connect.
+
+Look for the redirect address in the assistant's help pages or connection settings. You can also
+try to connect: if your site does not allow the address, your browser shows an error that quotes it.
+
+```text
+The redirect address 'https://assistant.example.com/oauth/callback' is not allowed on this site.
+An administrator can allow it in the site's settings.
+```
+
+Add an address only if you trust the assistant and the address is its maker's.
 
 ## Choose which apps can connect
 
@@ -73,9 +150,10 @@ A site owner or administrator sets the rules in **Settings**, **Site details**, 
 | Setting | Default | What it allows |
 | --- | --- | --- |
 | **Claude** | On | `https://claude.ai/api/mcp/auth_callback`, which Claude uses on the web, on the desktop, on a phone and in Cowork |
-| **Apps on your computer** | Off | An app that receives the access on the computer of the person who signs in, at `http://localhost` or `http://127.0.0.1` on any port |
-| **Other allowed addresses** | Empty | Up to 20 `https` addresses that you enter |
-| **Check all apps** | Off | See below |
+| **ChatGPT** | On | `https://chatgpt.com/connector_platform_oauth_redirect`, which ChatGPT uses |
+| **Apps on your computer** | Off | An assistant that receives the access on the computer of the person who signs in, at `http://localhost` or `http://127.0.0.1` on any port |
+| **Other allowed addresses** | Empty | Up to 20 `https` addresses that you enter, one at a time |
+| **Check all apps** | On | See below |
 
 Turn on **Apps on your computer** to connect Claude Code. Any program on that computer could receive
 the access, so leave it off if you do not need it.
@@ -83,15 +161,26 @@ the access, so leave it off if you do not need it.
 An allowed address must match exactly. A trailing slash, a port or a query makes it a different
 address. Nocturne answers a refused request with an error and sends nothing to the address.
 
-These rules always apply to a request for the `/mcp` address. A request without the `resource`
-parameter is not for `/mcp`: it asks for access to the Nocturne API, and by default Nocturne does
-not check its address. Turn on **Check all apps** to check web addresses on those requests too.
-Web apps whose addresses are not listed then stop being able to connect. Apps installed on a phone
-or a computer, which use their own address scheme or a loopback address, are not affected. Device
-sign-in with a code has no redirect address, so these rules do not apply to it.
+These rules always apply to a request for the `/mcp` address. An app can instead ask for ordinary
+access to the Nocturne API, which can include access to change data. **Check all apps**, on by
+default, checks web addresses on those requests too, so every app that returns to a web address
+must be listed.
+
+If you turn **Check all apps** off, any web app that someone registers can ask a member of your
+site for access, including access to change data, and gets it if the member approves.
+
+The switch does not cover apps installed on a phone or a computer, which return to their own kind
+of address or to a loopback address. It also does not cover device sign-in with a code, which has
+no redirect address.
 
 A change applies to new sign-ins. An app that is already connected stays connected, even if you
 remove its address. To disconnect it, revoke it under Connectors & apps.
+
+### After you upgrade a site
+
+A site that upgrades to the version that adds these rules starts with the defaults above. If a
+member uses a web app with your site, add its redirect address under **Other allowed addresses**
+before that app next signs in. Apps that are already connected stay connected.
 
 ## Change what an assistant can read
 
