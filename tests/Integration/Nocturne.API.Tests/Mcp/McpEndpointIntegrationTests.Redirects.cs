@@ -24,7 +24,7 @@ public partial class McpEndpointIntegrationTests
 
     private async Task SetRedirectsAsync(
         string slug, string session,
-        bool claude = true, bool chatGpt = true, bool loopback = false, bool allApps = false,
+        bool claude = true, bool chatGpt = true, bool loopback = false, bool allApps = true,
         params string[] addresses)
     {
         using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, slug, _baseDomain, session);
@@ -39,7 +39,7 @@ public partial class McpEndpointIntegrationTests
     }
 
     private Task SetSiteARedirectsAsync(
-        bool claude = true, bool chatGpt = true, bool loopback = false, bool allApps = false,
+        bool claude = true, bool chatGpt = true, bool loopback = false, bool allApps = true,
         params string[] addresses) =>
         SetRedirectsAsync(_slugA, _sessionA, claude, chatGpt, loopback, allApps, addresses);
 
@@ -209,9 +209,9 @@ public partial class McpEndpointIntegrationTests
     }
 
     [Fact]
-    public async Task Outside_the_endpoint_nothing_is_checked_until_the_site_asks_for_all_apps()
+    public async Task Outside_the_endpoint_a_web_address_is_checked_until_the_site_stops_checking_all_apps()
     {
-        await SetSiteARedirectsAsync();
+        await SetSiteARedirectsAsync(allApps: false);
         var web = await RegisterClaudeAsync(Lookalike);
 
         ShouldGoOn(await AuthorizeGetAsync(web, Lookalike, resource: null, session: null), "/auth/login?");
@@ -219,7 +219,7 @@ public partial class McpEndpointIntegrationTests
         ShouldGoOn(await AuthorizePostAsync(web, Lookalike, resource: null, approved: false), Lookalike + "?error=access_denied");
         ShouldGoOn(await AuthorizePostAsync(web, Lookalike, resource: null, approved: true), Lookalike + "?code=");
 
-        await SetSiteARedirectsAsync(allApps: true);
+        await SetSiteARedirectsAsync();
 
         await ShouldBeRefusedAsync(await AuthorizeGetAsync(web, Lookalike, resource: null, session: null));
         await ShouldBeRefusedAsync(await AuthorizeGetAsync(web, Lookalike, resource: null, _sessionA));
@@ -235,7 +235,7 @@ public partial class McpEndpointIntegrationTests
     public async Task With_all_apps_checked_listed_and_on_device_addresses_still_connect(
         string registered, string presented)
     {
-        await SetSiteARedirectsAsync(allApps: true, addresses: "https://followers.example/callback");
+        await SetSiteARedirectsAsync(addresses: "https://followers.example/callback");
         var clientId = await RegisterClaudeAsync(registered);
 
         ShouldGoOn(await AuthorizePostAsync(clientId, presented, resource: null, approved: true), presented + "?code=");
@@ -247,7 +247,7 @@ public partial class McpEndpointIntegrationTests
         using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
         (await signedIn.PutAsJsonAsync("/api/v4/tenant-settings/public-docs", new { enabled = true }))
             .EnsureSuccessStatusCode();
-        await SetSiteARedirectsAsync(allApps: true);
+        await SetSiteARedirectsAsync();
         var origin = new Uri(_resourceA).GetLeftPart(UriPartial.Authority);
         var reference = origin + "/scalar/";
 
@@ -324,7 +324,7 @@ public partial class McpEndpointIntegrationTests
     }
 
     [Fact]
-    public async Task The_rules_read_back_as_saved_and_start_with_only_Claude_allowed()
+    public async Task The_rules_read_back_as_saved_and_start_strict()
     {
         using var onA = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
         var slug = $"mcp-new-{Guid.NewGuid():N}"[..18];
@@ -338,17 +338,19 @@ public partial class McpEndpointIntegrationTests
 
         untouched.GetProperty("presets").EnumerateArray()
             .Select(p => (p.GetProperty("address").GetString(), p.GetProperty("enabled").GetBoolean()))
-            .Should().Equal((ClaudeCallback, true), (ChatGptCallback, false));
+            .Should().Equal((ClaudeCallback, true), (ChatGptCallback, true));
         untouched.GetProperty("allowLoopback").GetBoolean().Should().BeFalse();
-        untouched.GetProperty("allApps").GetBoolean().Should().BeFalse();
+        untouched.GetProperty("allApps").GetBoolean().Should().BeTrue();
         untouched.GetProperty("addresses").GetArrayLength().Should().Be(0);
+        var unlisted = await RegisterClaudeAsync(Lookalike, slug);
+        await ShouldBeRefusedAsync(await AuthorizeGetAsync(unlisted, Lookalike, resource: null, session: null, slug));
 
-        await SetSiteARedirectsAsync(claude: false, chatGpt: false, allApps: true, addresses: " https://a.example/cb ");
+        await SetSiteARedirectsAsync(claude: false, chatGpt: false, allApps: false, addresses: " https://a.example/cb ");
         var saved = await onA.GetFromJsonAsync<JsonElement>("/api/v4/tenant-settings/oauth-redirects");
 
         saved.GetProperty("presets").EnumerateArray()
             .Should().OnlyContain(p => !p.GetProperty("enabled").GetBoolean());
-        saved.GetProperty("allApps").GetBoolean().Should().BeTrue();
+        saved.GetProperty("allApps").GetBoolean().Should().BeFalse();
         saved.GetProperty("addresses").EnumerateArray().Select(a => a.GetString()).Should().Equal("https://a.example/cb");
     }
 

@@ -42,7 +42,8 @@ public sealed record OAuthRedirectRules(
     bool AllApps)
 {
     /// <summary>The rules of a site that has not changed them.</summary>
-    public static OAuthRedirectRules Default { get; } = new([OAuthRedirectPresets.Claude.Id], false, [], false);
+    public static OAuthRedirectRules Default { get; } =
+        new([OAuthRedirectPresets.Claude.Id, OAuthRedirectPresets.ChatGpt.Id], false, [], true);
 
     /// <summary>Whether <paramref name="redirectUri"/> is a listed address or the address of a preset that is on.</summary>
     public bool Lists(string redirectUri) =>

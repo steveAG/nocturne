@@ -23,7 +23,7 @@ namespace Nocturne.Infrastructure.Data.Migrations
                 table: "tenants",
                 type: "boolean",
                 nullable: false,
-                defaultValue: false);
+                defaultValue: true);
 
             migrationBuilder.AddColumn<string[]>(
                 name: "oauth_redirect_addresses",
@@ -37,7 +37,7 @@ namespace Nocturne.Infrastructure.Data.Migrations
                 table: "tenants",
                 type: "text[]",
                 nullable: false,
-                defaultValue: new[] { "claude" });
+                defaultValue: new[] { "claude", "chatgpt" });
         }
 
         /// <inheritdoc />

@@ -117,7 +117,7 @@ public class TenantEntity : ISystemTimestamped
 
     /// <inheritdoc cref="OAuthRedirectRules.AllowLoopback"/>
     [Column("oauth_allow_loopback_redirects")]
-    public bool OAuthAllowLoopbackRedirects { get; set; }
+    public bool OAuthAllowLoopbackRedirects { get; set; } = OAuthRedirectRules.Default.AllowLoopback;
 
     /// <inheritdoc cref="OAuthRedirectRules.Addresses"/>
     [Column("oauth_redirect_addresses")]
@@ -125,7 +125,7 @@ public class TenantEntity : ISystemTimestamped
 
     /// <inheritdoc cref="OAuthRedirectRules.AllApps"/>
     [Column("oauth_check_all_app_redirects")]
-    public bool OAuthCheckAllAppRedirects { get; set; }
+    public bool OAuthCheckAllAppRedirects { get; set; } = OAuthRedirectRules.Default.AllApps;
 
     /// <summary>
     /// SHA-256 hex digest (<see cref="Security.CredentialHash.ShareToken"/>) of the unguessable

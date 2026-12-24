@@ -40,6 +40,17 @@ public class ExternalNotificationsIntegrationTests : ApiIntegrationTestBase
         _savedDomains = _operator.NotificationLinkDomains;
         _operator.Name = "Test Operator";
         _operator.NotificationLinkDomains = ["operator.example"];
+
+        // A site lists a web app's address before a member can connect it.
+        var session = await AuthTestHelpers.IssueSessionTokenAsync(Fixture, Fixture.OwnerSubjectId);
+        using var owner = AuthTestHelpers.CreateBearerClient(Fixture, session);
+        (await owner.PutAsJsonAsync("/api/v4/tenant-settings/oauth-redirects", new
+        {
+            presets = Array.Empty<string>(),
+            allowLoopback = false,
+            addresses = new[] { AppRedirect },
+            allApps = true,
+        })).EnsureSuccessStatusCode();
     }
 
     public override async Task DisposeAsync()
