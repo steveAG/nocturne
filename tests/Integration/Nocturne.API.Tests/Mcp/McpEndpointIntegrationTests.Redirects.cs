@@ -16,18 +16,21 @@ public partial class McpEndpointIntegrationTests
 {
     private const string ClaudeCallback = "https://claude.ai/api/mcp/auth_callback";
 
+    private const string ChatGptCallback = "https://chatgpt.com/connector_platform_oauth_redirect";
+
     private const string Lookalike = "https://claude.ai.evil.example/api/mcp/auth_callback";
 
     private const string SchemeCallback = "org.example.assistant://oauth/callback";
 
     private async Task SetRedirectsAsync(
         string slug, string session,
-        bool claude = true, bool loopback = false, bool allApps = false, params string[] addresses)
+        bool claude = true, bool chatGpt = true, bool loopback = false, bool allApps = false,
+        params string[] addresses)
     {
         using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, slug, _baseDomain, session);
         var response = await signedIn.PutAsJsonAsync("/api/v4/tenant-settings/oauth-redirects", new
         {
-            presets = claude ? new[] { "claude" } : [],
+            presets = new[] { claude ? "claude" : null, chatGpt ? "chatgpt" : null }.OfType<string>(),
             allowLoopback = loopback,
             addresses,
             allApps,
@@ -36,8 +39,9 @@ public partial class McpEndpointIntegrationTests
     }
 
     private Task SetSiteARedirectsAsync(
-        bool claude = true, bool loopback = false, bool allApps = false, params string[] addresses) =>
-        SetRedirectsAsync(_slugA, _sessionA, claude, loopback, allApps, addresses);
+        bool claude = true, bool chatGpt = true, bool loopback = false, bool allApps = false,
+        params string[] addresses) =>
+        SetRedirectsAsync(_slugA, _sessionA, claude, chatGpt, loopback, allApps, addresses);
 
     /// <summary>A client that registers itself as Claude, as anyone can.</summary>
     private async Task<string> RegisterClaudeAsync(string redirectUri, string slug = "")
@@ -135,22 +139,25 @@ public partial class McpEndpointIntegrationTests
         (await RefreshAsync(signedIn, clientId, connected.RefreshToken!)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task Claudes_own_address_is_allowed_until_the_site_turns_the_preset_off()
+    [Theory]
+    [InlineData("claude", ClaudeCallback)]
+    [InlineData("chatgpt", ChatGptCallback)]
+    public async Task A_vendors_own_address_is_allowed_until_the_site_turns_its_preset_off(
+        string preset, string address)
     {
         await SetSiteARedirectsAsync();
-        var clientId = await RegisterClaudeAsync(ClaudeCallback);
+        var clientId = await RegisterClaudeAsync(address);
         using var signedIn = AuthTestHelpers.CreateTenantBearerClient(Fixture, _slugA, _baseDomain, _sessionA);
 
-        ShouldGoOn(await AuthorizeGetAsync(clientId, ClaudeCallback, _resourceA, _sessionA), "/oauth/consent?");
+        ShouldGoOn(await AuthorizeGetAsync(clientId, address, _resourceA, _sessionA), "/oauth/consent?");
         var flow = await AuthTestHelpers.ExecutePkceFlowAsync(
-            signedIn, clientId, ClaudeCallback, "glucose.read", _resourceA);
+            signedIn, clientId, address, "glucose.read", _resourceA);
         Audience(flow.AccessToken).Should().Be(_resourceA);
 
-        await SetSiteARedirectsAsync(claude: false);
+        await SetSiteARedirectsAsync(claude: preset != "claude", chatGpt: preset != "chatgpt");
 
-        await ShouldBeRefusedAsync(await AuthorizeGetAsync(clientId, ClaudeCallback, _resourceA, _sessionA));
-        await ShouldBeRefusedAsync(await AuthorizePostAsync(clientId, ClaudeCallback, _resourceA, approved: true));
+        await ShouldBeRefusedAsync(await AuthorizeGetAsync(clientId, address, _resourceA, _sessionA));
+        await ShouldBeRefusedAsync(await AuthorizePostAsync(clientId, address, _resourceA, approved: true));
     }
 
     [Theory]
@@ -329,17 +336,18 @@ public partial class McpEndpointIntegrationTests
 
         var untouched = await onNew.GetFromJsonAsync<JsonElement>("/api/v4/tenant-settings/oauth-redirects");
 
-        var claude = untouched.GetProperty("presets").EnumerateArray().Single();
-        claude.GetProperty("address").GetString().Should().Be(ClaudeCallback);
-        claude.GetProperty("enabled").GetBoolean().Should().BeTrue();
+        untouched.GetProperty("presets").EnumerateArray()
+            .Select(p => (p.GetProperty("address").GetString(), p.GetProperty("enabled").GetBoolean()))
+            .Should().Equal((ClaudeCallback, true), (ChatGptCallback, false));
         untouched.GetProperty("allowLoopback").GetBoolean().Should().BeFalse();
         untouched.GetProperty("allApps").GetBoolean().Should().BeFalse();
         untouched.GetProperty("addresses").GetArrayLength().Should().Be(0);
 
-        await SetSiteARedirectsAsync(claude: false, allApps: true, addresses: " https://a.example/cb ");
+        await SetSiteARedirectsAsync(claude: false, chatGpt: false, allApps: true, addresses: " https://a.example/cb ");
         var saved = await onA.GetFromJsonAsync<JsonElement>("/api/v4/tenant-settings/oauth-redirects");
 
-        saved.GetProperty("presets").EnumerateArray().Single().GetProperty("enabled").GetBoolean().Should().BeFalse();
+        saved.GetProperty("presets").EnumerateArray()
+            .Should().OnlyContain(p => !p.GetProperty("enabled").GetBoolean());
         saved.GetProperty("allApps").GetBoolean().Should().BeTrue();
         saved.GetProperty("addresses").EnumerateArray().Select(a => a.GetString()).Should().Equal("https://a.example/cb");
     }

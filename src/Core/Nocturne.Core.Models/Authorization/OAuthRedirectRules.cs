@@ -13,7 +13,14 @@ public static class OAuthRedirectPresets
     public static readonly OAuthRedirectPreset Claude =
         new("claude", "Claude", "https://claude.ai/api/mcp/auth_callback");
 
-    public static IReadOnlyList<OAuthRedirectPreset> All { get; } = [Claude];
+    /// <summary>
+    /// ChatGPT, which uses this one address with a server that names its issuer in every
+    /// authorization response (RFC 9207).
+    /// </summary>
+    public static readonly OAuthRedirectPreset ChatGpt =
+        new("chatgpt", "ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect");
+
+    public static IReadOnlyList<OAuthRedirectPreset> All { get; } = [Claude, ChatGpt];
 }
 
 /// <summary>
