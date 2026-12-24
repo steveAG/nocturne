@@ -76,10 +76,11 @@ again only when you start a fresh sign-in. A client that has not been used to si
 </Callout>
 
 A site decides which redirect addresses can receive access to it, on top of the addresses you
-register. A custom scheme or a loopback address works by default for the API. A site owner can also
-require that an `https` address is on the site's list, and Nocturne then answers the authorization
-request with `invalid_request`. The [MCP server](/docs/connecting-apps/ai-assistants) always checks
-the address.
+register. A custom scheme or a loopback address works by default for the API. An `https` address
+does not: if you build a web app, ask the site's owner or administrator to add your exact redirect
+address in **Settings**, **Site details**, **App connections**, unless they have turned off
+**Check all apps**. Until then Nocturne answers the authorization request with `invalid_request`.
+The [MCP server](/docs/connecting-apps/ai-assistants) always checks the address.
 
 ## 2. Authorize the user
 

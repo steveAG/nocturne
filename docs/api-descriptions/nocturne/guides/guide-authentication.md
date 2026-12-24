@@ -50,6 +50,8 @@ All clients are public: there is no client secret. PKCE with `S256` is required.
 | Exchange the code, and refresh | `POST /api/oauth/token` |
 | Start a device grant | `POST /api/oauth/device` |
 
+A web app, one with an `https` redirect URI, must also be allowed by each tenant: the owner or an administrator adds the exact address in **Settings > Site details > App connections**. Otherwise `GET /api/oauth/authorize` answers `400 invalid_request`, unless the tenant has turned off **Check all apps**. A custom scheme or a loopback address needs no entry.
+
 Each refresh returns a new refresh token. Store it and discard the old one. If an old refresh token is used again later, Nocturne revokes the whole grant, and the person must approve the app again.
 
 The step-by-step guides, with code, are on the documentation site:

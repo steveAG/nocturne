@@ -64,7 +64,9 @@ Pick by who uses it:
      `redirect_uris`, `scope`. Each registration is a new `client_id`; store it with the tokens.
      A client not used to sign in within 24 hours is removed.
    - Authorise: `GET /api/oauth/authorize` with `response_type=code`, `code_challenge`,
-     `code_challenge_method=S256`, `state`.
+     `code_challenge_method=S256`, `state`. An `https` redirect URI must first be added to the
+     site under **Settings > Site details > App connections**, or this answers `invalid_request`
+     (unless the site has turned off **Check all apps**).
    - Token: `POST /api/oauth/token` (form encoded), `grant_type=authorization_code` with
      `code_verifier`.
    - Refresh: `grant_type=refresh_token`. Refresh tokens rotate: store the new one each time. A
